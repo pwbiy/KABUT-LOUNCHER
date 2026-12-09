@@ -470,11 +470,26 @@ local function runScript(s)
     else
         local fn, lerr = loadstring(src)
         if fn then
-            gui:Destroy()
-            task.spawn(fn)
-            return
+            -- jalankan dulu; launcher baru ditutup kalau script tidak langsung error
+            local finished, runErr = false, nil
+            task.spawn(function()
+                local okRun, e = pcall(fn)
+                finished = true
+                if not okRun then
+                    runErr = e
+                    warn("[KABUT] " .. s.name .. ": " .. tostring(e))
+                end
+            end)
+            local t0 = os.clock()
+            while not finished and os.clock() - t0 < 2 do task.wait(0.05) end
+            if runErr == nil then
+                gui:Destroy()
+                return
+            end
+            say("Script error: " .. tostring(runErr):sub(1, 50), COL.BAD)
+        else
+            say("Gagal: " .. tostring(lerr):sub(1, 40), COL.BAD)
         end
-        say("Gagal: " .. tostring(lerr):sub(1, 40), COL.BAD)
     end
     scriptBusy = false
 end
