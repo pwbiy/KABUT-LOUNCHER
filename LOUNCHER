@@ -145,13 +145,13 @@ local function btn(par, str, x, y, w, h, o)
         BorderSizePixel = 0,
     }, par)
     corner(b, o.radius or 10)
-    local s = stroke(b, 0.9)
+    local s = (not o.plain) and stroke(b, 0.9) or nil -- plain = tanpa garis tepi (lebih ringan untuk daftar panjang)
     b.MouseEnter:Connect(function()
-        tween(s, 0.15, { Transparency = 0.55 })
+        if s then tween(s, 0.15, { Transparency = 0.55 }) end
         tween(b, 0.15, { BackgroundTransparency = math.max(base - 0.18, 0) })
     end)
     b.MouseLeave:Connect(function()
-        tween(s, 0.15, { Transparency = 0.9 })
+        if s then tween(s, 0.15, { Transparency = 0.9 }) end
         tween(b, 0.15, { BackgroundTransparency = base })
     end)
     return b
@@ -193,7 +193,7 @@ local function tile(par, x, y, w, h, label, bg, accent, onClick)
     if onClick then b.MouseButton1Click:Connect(onClick) end
     return b
 end
-local function avatar(par, x, y, size, userId, ring)
+local function avatar(par, x, y, size, userId, ring, plain)
     local f = new("ImageLabel", {
         Position = UDim2.fromOffset(x, y),
         Size = UDim2.fromOffset(size, size),
@@ -202,7 +202,7 @@ local function avatar(par, x, y, size, userId, ring)
         Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(userId) .. "&w=150&h=150",
     }, par)
     corner(f, ring and size / 2 or math.floor(size * 0.26))
-    if ring then stroke(f, 0, 2, COL.DARK) else stroke(f, 0.6, 1) end
+    if ring then stroke(f, 0, 2, COL.DARK) elseif not plain then stroke(f, 0.6, 1) end
     return f
 end
 
@@ -283,16 +283,17 @@ end
 
 local function mkCard(page, x, y, w, h, radius)
     radius = radius or 14
-    local g = new("CanvasGroup", {
+    -- Frame biasa (bukan CanvasGroup): CanvasGroup merender isinya jadi tekstur sehingga teks buram
+    -- dan berat. Ukuran dibulatkan ke genap supaya titik tengah selalu jatuh di piksel bulat.
+    local ew, eh = math.ceil(w / 2) * 2, math.ceil(h / 2) * 2
+    local g = new("Frame", {
         AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromOffset(x + w / 2, y + h / 2),
-        Size = UDim2.fromOffset(w, h),
+        Position = UDim2.fromOffset(x + ew / 2, y + eh / 2),
+        Size = UDim2.fromOffset(ew, eh),
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
-        GroupTransparency = 1,
         Active = true,
     }, page.frame)
-    corner(g, radius)
     local bg = new("Frame", {
         Size = UDim2.fromScale(1, 1),
         BackgroundColor3 = Color3.new(1, 1, 1),
@@ -300,6 +301,7 @@ local function mkCard(page, x, y, w, h, radius)
         BorderSizePixel = 0,
         ZIndex = 0,
     }, g)
+    corner(bg, radius)
     THEME.cardBgs[#THEME.cardBgs + 1] = bg
     new("UIGradient", { Color = ColorSequence.new(COL.CARD_T, COL.CARD_B), Rotation = 90 }, bg)
     local rim = new("Frame", {
@@ -311,7 +313,7 @@ local function mkCard(page, x, y, w, h, radius)
     corner(rim, radius - 1)
     stroke(rim, 0.86, 1)
     local sc = new("UIScale", { Scale = 1 }, g)
-    local entry = { g = g, sc = sc, tw = {} }
+    local entry = { g = g, sc = sc, bg = bg, tw = {} }
     page.cards[#page.cards + 1] = entry
     return g
 end
@@ -333,15 +335,18 @@ local function playIn(page)
     for i, c in ipairs(page.cards) do
         cancelCard(c)
         if SETTINGS.animations then
-            c.g.GroupTransparency = 1
-            c.sc.Scale = 0.88
+            c.g.Visible = false
+            c.bg.BackgroundTransparency = 1
+            c.sc.Scale = 0.94
             task.delay((i - 1) * 0.04, function()
                 if page.token ~= tok or not c.g.Parent then return end
-                cardTween(c, c.g, TweenInfo.new(0.35), { GroupTransparency = 0 })
-                cardTween(c, c.sc, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+                c.g.Visible = true
+                cardTween(c, c.bg, TweenInfo.new(0.3), { BackgroundTransparency = THEME.glass })
+                cardTween(c, c.sc, TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Scale = 1 })
             end)
         else
-            c.g.GroupTransparency = 0
+            c.g.Visible = true
+            c.bg.BackgroundTransparency = THEME.glass
             c.sc.Scale = 1
         end
     end
@@ -353,10 +358,10 @@ local function playOut(page)
     for _, c in ipairs(page.cards) do
         cancelCard(c)
         if SETTINGS.animations then
-            cardTween(c, c.g, TweenInfo.new(0.2), { GroupTransparency = 1 })
-            cardTween(c, c.sc, TweenInfo.new(0.2), { Scale = 0.92 })
+            cardTween(c, c.bg, TweenInfo.new(0.2), { BackgroundTransparency = 1 })
+            cardTween(c, c.sc, TweenInfo.new(0.2), { Scale = 0.96 })
         else
-            c.g.GroupTransparency = 1
+            c.g.Visible = false
         end
     end
     task.delay(SETTINGS.animations and 0.22 or 0, function()
@@ -387,39 +392,109 @@ local TABLABEL = { Home = "Home", Scripts = "Scripts", Commands = "Commands", Pl
 local pages = {}
 for _, n in ipairs(TABS) do pages[n] = newPage(dashFrame) end
 
--- ---------- Toast status ----------
+-- ---------- Notifikasi pop-up (atas layar, dengan garis cooldown) ----------
+-- Berada di ScreenGui sendiri, jadi tetap tampil walau launcher di-hide atau diminimize.
 
-local toast = new("TextLabel", {
+local NOTE_W, NOTE_H, NOTE_MAX = 320, 58, 4
+local noteHolder = new("Frame", {
+    Name = "KabutNotes",
     AnchorPoint = Vector2.new(0.5, 0),
-    Position = UDim2.fromOffset(640, 506),
-    Size = UDim2.fromOffset(500, 30),
-    BackgroundColor3 = COL.DARK,
+    Position = UDim2.new(0.5, 0, 0, 14),
+    Size = UDim2.fromOffset(NOTE_W, 0),
+    AutomaticSize = Enum.AutomaticSize.Y,
     BackgroundTransparency = 1,
-    Text = "",
-    TextColor3 = COL.MUTED,
-    TextTransparency = 1,
-    Font = FONT,
-    TextSize = 12,
-    ZIndex = 50,
-}, root)
-corner(toast, 15)
-local toastTok = 0
-local function say(t, c, persist)
-    if SETTINGS.notif == false and not persist and c ~= COL.BAD then return end
-    toastTok = toastTok + 1
-    local tok = toastTok
-    toast.Text = t
-    toast.TextColor3 = c or COL.MUTED
-    tween(toast, 0.2, { TextTransparency = 0, BackgroundTransparency = 0.15 })
-    if not persist then
-        task.delay(4, function()
-            if toastTok == tok and toast.Parent then
-                tween(toast, 0.4, { TextTransparency = 1, BackgroundTransparency = 1 })
-            end
-        end)
+    ZIndex = 100,
+}, gui)
+new("UIListLayout", {
+    Padding = UDim.new(0, 8),
+    SortOrder = Enum.SortOrder.LayoutOrder,
+    HorizontalAlignment = Enum.HorizontalAlignment.Center,
+}, noteHolder)
+
+local noteActive, noteOrder, noteSeq, notePersist = {}, {}, 0, nil
+
+local function noteDismiss(n)
+    if n.gone then return end
+    n.gone = true
+    if noteActive[n.key] == n then noteActive[n.key] = nil end
+    for i = #noteOrder, 1, -1 do
+        if noteOrder[i] == n then table.remove(noteOrder, i) end
     end
+    if notePersist == n then notePersist = nil end
+    tween(n.inner, 0.22, { Position = UDim2.fromOffset(0, -(NOTE_H + 16)) })
+    tween(n.scale, 0.22, { Scale = 0.92 })
+    task.delay(SETTINGS.animations and 0.25 or 0, function()
+        if n.outer.Parent then n.outer:Destroy() end
+    end)
 end
 
+-- mulai (atau ulang) hitung mundur: garis menyusut dari penuh ke kosong
+local function noteArm(n, dur)
+    n.tok = n.tok + 1
+    local tok = n.tok
+    n.fill.Size = UDim2.fromScale(1, 1)
+    TS:Create(n.fill, TweenInfo.new(dur, Enum.EasingStyle.Linear), { Size = UDim2.fromScale(0, 1) }):Play()
+    task.delay(dur, function()
+        if n.tok == tok then noteDismiss(n) end
+    end)
+end
+
+local function say(t, c, persist)
+    if SETTINGS.notif == false and not persist and c ~= COL.BAD then return end
+    t = tostring(t)
+    local col = (c == nil or c == COL.MUTED or c == COL.TEXT) and COL.ACCENT or c
+    local dur = persist and 15 or 4
+    -- pesan "memuat..." sebelumnya diganti oleh pesan berikutnya
+    if notePersist and not notePersist.gone then noteDismiss(notePersist) end
+    local ex = noteActive[t]
+    if ex and not ex.gone then
+        noteArm(ex, dur)
+        if persist then notePersist = ex end
+        return
+    end
+    noteSeq = noteSeq + 1
+    local n = { key = t, tok = 0, gone = false }
+    n.outer = new("Frame", {
+        Size = UDim2.fromOffset(NOTE_W, NOTE_H), BackgroundTransparency = 1, LayoutOrder = -noteSeq,
+    }, noteHolder)
+    n.inner = new("Frame", {
+        Size = UDim2.fromOffset(NOTE_W, NOTE_H), Position = UDim2.fromOffset(0, -(NOTE_H + 16)),
+        BackgroundColor3 = COL.DARK, BackgroundTransparency = 0.04, BorderSizePixel = 0,
+    }, n.outer)
+    corner(n.inner, 14)
+    stroke(n.inner, 0.7, 1, col)
+    n.scale = new("UIScale", { Scale = 0.92 }, n.inner)
+    local tile = new("Frame", {
+        Position = UDim2.fromOffset(12, 11), Size = UDim2.fromOffset(32, 32), BackgroundColor3 = col,
+        BackgroundTransparency = 0.8, BorderSizePixel = 0,
+    }, n.inner)
+    corner(tile, 9)
+    new("TextLabel", {
+        Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = (c == COL.BAD) and "!" or (c == COL.GOOD and "OK" or "i"),
+        TextColor3 = col, Font = FONT_H, TextSize = (c == COL.GOOD) and 11 or 16,
+    }, tile)
+    new("TextLabel", {
+        Position = UDim2.fromOffset(54, 5), Size = UDim2.fromOffset(NOTE_W - 54 - 14, 44), BackgroundTransparency = 1,
+        Text = t, TextColor3 = COL.TEXT, Font = FONT, TextSize = 12, TextWrapped = true,
+        TextTruncate = Enum.TextTruncate.AtEnd, TextXAlignment = Enum.TextXAlignment.Left,
+    }, n.inner)
+    local bar = new("Frame", {
+        Position = UDim2.fromOffset(14, NOTE_H - 7), Size = UDim2.fromOffset(NOTE_W - 28, 3), BackgroundColor3 = col,
+        BackgroundTransparency = 0.85, BorderSizePixel = 0,
+    }, n.inner)
+    corner(bar, 2)
+    n.fill = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = col, BorderSizePixel = 0 }, bar)
+    corner(n.fill, 2)
+
+    noteActive[t] = n
+    noteOrder[#noteOrder + 1] = n
+    if persist then notePersist = n end
+    while #noteOrder > NOTE_MAX do noteDismiss(noteOrder[1]) end
+
+    tween(n.inner, 0.3, { Position = UDim2.fromOffset(0, 0) }, Enum.EasingStyle.Back)
+    tween(n.scale, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
+    noteArm(n, dur)
+end
 -- ---------- Server: auth, script, aksi ----------
 
 local ERRTEXT = {
@@ -689,10 +764,9 @@ end
 
 -- ---------- Chrome: header, sidebar ----------
 
-local chrome = new("CanvasGroup", {
+local chrome = new("Frame", {
     Size = UDim2.fromOffset(1280, 688),
     BackgroundTransparency = 1,
-    GroupTransparency = 1,
 }, dashFrame)
 
 local function greeting()
@@ -1799,13 +1873,13 @@ local function mkSwitch(par, x, y, onName, offName)
     return sw
 end
 
-local function mkLetterTile(par, x, y, size, color, letter)
+local function mkLetterTile(par, x, y, size, color, letter, plain)
     local t = new("Frame", {
         Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(size, size), BackgroundColor3 = color,
         BackgroundTransparency = 0.8, BorderSizePixel = 0,
     }, par)
     corner(t, math.floor(size * 0.28))
-    stroke(t, 0.65, 1, color)
+    if not plain then stroke(t, 0.65, 1, color) end
     new("TextLabel", {
         Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = string.upper(string.sub(tostring(letter), 1, 1)),
         TextColor3 = color, Font = FONT_B, TextSize = math.floor(size * 0.46),
@@ -2047,10 +2121,9 @@ do -- ===== halaman Commands =====
                         BackgroundTransparency = 0.6, Text = "", AutoButtonColor = false, BorderSizePixel = 0,
                     }, scroll)
                     corner(row, 12)
-                    local rs = stroke(row, 0.92)
-                    row.MouseEnter:Connect(function() tween(rs, 0.12, { Transparency = 0.6 }) end)
-                    row.MouseLeave:Connect(function() tween(rs, 0.12, { Transparency = 0.92 }) end)
-                    mkLetterTile(row, 10, 8, 34, CATCOLOR[e.cat] or TILEC.gray, e.cmd)
+                    row.MouseEnter:Connect(function() tween(row, 0.12, { BackgroundTransparency = 0.4 }) end)
+                    row.MouseLeave:Connect(function() tween(row, 0.12, { BackgroundTransparency = 0.6 }) end)
+                    mkLetterTile(row, 10, 8, 34, CATCOLOR[e.cat] or TILEC.gray, e.cmd, true)
                     local rightW = 50
                     if e.off then rightW = rightW + 60 end
                     if e.off and e.hasArgs then rightW = rightW + 46 end
@@ -2074,7 +2147,7 @@ do -- ===== halaman Commands =====
                         mkSwitch(row, rx - 46, 12, e.cmd, e.off)
                         rx = rx - 60
                         if e.hasArgs then
-                            local arg = btn(row, "ARG", rx - 36, 12, 36, 26, { size = 9, radius = 8, trans = 0.45 })
+                            local arg = btn(row, "ARG", rx - 36, 12, 36, 26, { size = 9, radius = 8, trans = 0.45, plain = true })
                             arg.MouseButton1Click:Connect(function() fillInput(e) end)
                         end
                     else
@@ -2105,7 +2178,7 @@ do -- ===== halaman Commands =====
     rebuildCmdList()
 end
 
-local rebuildPlayers
+local rebuildPlayers, playersIsDirty
 do -- ===== halaman Players =====
     local p = pages.Players
     local c = mkCard(p, 120, 100, 1120, 560)
@@ -2116,8 +2189,31 @@ do -- ===== halaman Players =====
         Position = UDim2.fromOffset(10, 62), Size = UDim2.fromOffset(1100, 488), BackgroundTransparency = 1, BorderSizePixel = 0,
         ScrollBarThickness = 3, ScrollBarImageColor3 = COL.ACCENT, CanvasSize = UDim2.fromOffset(0, 0),
     }, c)
+    local rowCache, dirty = {}, true
+    local function makeRow(pl)
+        local row = new("Frame", {
+            Size = UDim2.fromOffset(1086, 56), BackgroundColor3 = COL.CHIP,
+            BackgroundTransparency = 0.6, BorderSizePixel = 0,
+        }, scroll)
+        corner(row, 12)
+        avatar(row, 10, 8, 40, pl.UserId, false, true)
+        txt(row, pl.DisplayName, 62, 9, 400, 20, 14, COL.TEXT, FONT_B)
+        txt(row, "@" .. pl.Name .. ((pl == lp) and "  ·  kamu" or ""), 62, 30, 400, 16, 10, COL.MUTED, FONT)
+        local function act(label, x, fn)
+            local b = btn(row, label, x, 11, 84, 34, { size = 11, plain = true })
+            b.MouseButton1Click:Connect(fn)
+        end
+        act("SALIN", 1086 - 12 - 84, function() copyText(pl.Name, "Nama disalin: " .. pl.Name) end)
+        if pl ~= lp then
+            act("BRING", 1086 - 12 - 84 * 2 - 6, function() nativeBring(pl) end)
+            act("VIEW", 1086 - 12 - 84 * 3 - 12, function() nativeView(pl) end)
+            act("GOTO", 1086 - 12 - 84 * 4 - 18, function() nativeGoto(pl) end)
+        end
+        return row
+    end
+    -- baris dipakai ulang (avatar tidak diunduh ulang tiap buka tab / cari)
     rebuildPlayers = function()
-        for _, ch in ipairs(scroll:GetChildren()) do ch:Destroy() end
+        dirty = false
         local q = search.Text:lower()
         local list = {}
         for _, pl in ipairs(Players:GetPlayers()) do
@@ -2127,28 +2223,32 @@ do -- ===== halaman Players =====
         end
         table.sort(list, function(a, b) return a.Name:lower() < b.Name:lower() end)
         countLbl.Text = #Players:GetPlayers() .. " pemain  ·  " .. #list .. " tampil"
+        local shown = {}
         for i, pl in ipairs(list) do
-            local row = new("Frame", {
-                Position = UDim2.fromOffset(0, (i - 1) * 62), Size = UDim2.fromOffset(1086, 56), BackgroundColor3 = COL.CHIP,
-                BackgroundTransparency = 0.6, BorderSizePixel = 0,
-            }, scroll)
-            corner(row, 12)
-            stroke(row, 0.92)
-            avatar(row, 10, 8, 40, pl.UserId, false)
-            txt(row, pl.DisplayName, 62, 9, 400, 20, 14, COL.TEXT, FONT_B)
-            txt(row, "@" .. pl.Name .. ((pl == lp) and "  ·  kamu" or ""), 62, 30, 400, 16, 10, COL.MUTED, FONT)
-            local function act(label, x, fn)
-                local b = btn(row, label, x, 11, 84, 34, { size = 11 })
-                b.MouseButton1Click:Connect(fn)
+            local row = rowCache[pl]
+            if not row or not row.Parent then
+                row = makeRow(pl)
+                rowCache[pl] = row
             end
-            act("SALIN", 1086 - 12 - 84, function() copyText(pl.Name, "Nama disalin: " .. pl.Name) end)
-            if pl ~= lp then
-                act("BRING", 1086 - 12 - 84 * 2 - 6, function() nativeBring(pl) end)
-                act("VIEW", 1086 - 12 - 84 * 3 - 12, function() nativeView(pl) end)
-                act("GOTO", 1086 - 12 - 84 * 4 - 18, function() nativeGoto(pl) end)
+            row.Position = UDim2.fromOffset(0, (i - 1) * 62)
+            row.Visible = true
+            shown[pl] = true
+        end
+        for pl, row in pairs(rowCache) do
+            if not shown[pl] then
+                if pl.Parent ~= Players then
+                    row:Destroy()
+                    rowCache[pl] = nil
+                else
+                    row.Visible = false
+                end
             end
         end
         scroll.CanvasSize = UDim2.fromOffset(0, #list * 62)
+    end
+    local function markDirty()
+        dirty = true
+        if activeTab == "Players" and gui.Parent then rebuildPlayers() end
     end
     local sTok = 0
     track(search:GetPropertyChangedSignal("Text"):Connect(function()
@@ -2156,15 +2256,15 @@ do -- ===== halaman Players =====
         local tok = sTok
         task.delay(0.15, function() if tok == sTok and gui.Parent then rebuildPlayers() end end)
     end))
-    track(Players.PlayerAdded:Connect(function() if gui.Parent then task.defer(rebuildPlayers) end end))
-    track(Players.PlayerRemoving:Connect(function() if gui.Parent then task.delay(0.2, rebuildPlayers) end end))
-    rebuildPlayers()
+    track(Players.PlayerAdded:Connect(function() task.defer(markDirty) end))
+    track(Players.PlayerRemoving:Connect(function() task.delay(0.2, markDirty) end))
+    playersIsDirty = function() return dirty end
 end
 
 -- dipanggil setTab: muat mesin saat tab Commands atau Players dibuka, segarkan daftar pemain
 adminOnTab = function(name)
     if name == "Commands" then ensureAdmin() end
-    if name == "Players" and rebuildPlayers then rebuildPlayers() end
+    if name == "Players" and rebuildPlayers and playersIsDirty() then rebuildPlayers() end
 end
 task.spawn(function()
     while gui.Parent do
@@ -2618,9 +2718,6 @@ showDash = function()
         if not loggedIn then return end
         loginPage.frame.Visible = false
         dashFrame.Visible = true
-        toast.Position = UDim2.fromOffset(680, 626)
-        chrome.GroupTransparency = SETTINGS.animations and 1 or 0
-        if isOpen then tween(chrome, 0.4, { GroupTransparency = 0 }) end
         rail.Position = UDim2.fromOffset(-20, 100)
         tween(rail, 0.5, { Position = UDim2.fromOffset(32, 100) }, Enum.EasingStyle.Back)
         activeTab = nil
@@ -2638,12 +2735,10 @@ showLogin = function(animated)
         activeTab = nil
         loginPage.frame.Visible = true
         currentPage = loginPage
-        toast.Position = UDim2.fromOffset(640, 506)
         if isOpen then playIn(loginPage) end
     end
     if animated and wasDash then
         playOut(currentPage)
-        tween(chrome, 0.2, { GroupTransparency = 1 })
         task.delay(SETTINGS.animations and 0.26 or 0, go)
     else
         go()
@@ -2705,13 +2800,9 @@ setOpen = function(v, noPill)
         ui.Visible = true
         dim.BackgroundTransparency = 1
         tween(dim, 0.25, { BackgroundTransparency = 0 })
-        if loggedIn then
-            tween(chrome, 0.3, { GroupTransparency = 0 })
-        end
         if currentPage then playIn(currentPage) end
     else
         tween(dim, 0.2, { BackgroundTransparency = 1 })
-        tween(chrome, 0.2, { GroupTransparency = 1 })
         playOut(currentPage)
         pillBtn.Visible = not noPill
         if not noPill then
