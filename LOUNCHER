@@ -452,6 +452,50 @@ local function copyText(text, okMsg, button, idleText)
     end
 end
 
+-- ---------- Status script (nyala / mati) ----------
+-- Launcher mengamati ScreenGui baru yang muncul setelah script dijalankan. Selama GUI itu
+-- masih ada, tombol script menyala. Kalau GUI-nya ditutup/dihapus, tombol ikut mati.
+-- Script yang tidak membuat GUI terdeteksi dianggap menyala sampai launcher ditutup.
+local RUN = {}          -- nama script -> { guis = {}, launched = true }
+local statusPaint = {}  -- nama script -> daftar pengecat tombol
+
+local function isActive(sc)
+    local r = RUN[sc.name]
+    if not r then return false end
+    if #r.guis == 0 then return r.launched end
+    for _, g in ipairs(r.guis) do
+        if g.Parent then return true end
+    end
+    return false
+end
+
+local function refreshStatus(name)
+    local list = statusPaint[name]
+    if not list then return end
+    local sc
+    for i = #list, 1, -1 do
+        local item = list[i]
+        if item.obj.Parent then
+            pcall(item.fn, isActive(item.sc))
+        else
+            table.remove(list, i)
+        end
+    end
+end
+
+local function addStatus(sc, obj, fn)
+    statusPaint[sc.name] = statusPaint[sc.name] or {}
+    table.insert(statusPaint[sc.name], { sc = sc, obj = obj, fn = fn })
+    pcall(fn, isActive(sc))
+end
+
+table.insert(THEME.refresh, function()
+    for name in pairs(statusPaint) do refreshStatus(name) end
+end)
+
+local CoreGuiSvc
+pcall(function() CoreGuiSvc = game:GetService("CoreGui") end)
+
 local scriptBusy = false
 local function runScript(s)
     if scriptBusy then return end
@@ -472,6 +516,29 @@ local function runScript(s)
         if fn then
             -- jalankan dulu; kalau script langsung error, launcher tetap terbuka dan menampilkan pesannya
             local finished, runErr = false, nil
+            local rec = { guis = {}, launched = true }
+            local seen, watchConns = {}, {}
+            RUN[s.name] = rec
+            local function watch(container)
+                if not container or seen[container] then return end
+                seen[container] = true
+                pcall(function()
+                    table.insert(watchConns, container.ChildAdded:Connect(function(ch)
+                        if ch ~= gui and ch:IsA("ScreenGui") then
+                            table.insert(rec.guis, ch)
+                            ch.AncestryChanged:Connect(function() refreshStatus(s.name) end)
+                            refreshStatus(s.name)
+                        end
+                    end))
+                end)
+            end
+            watch(parent)
+            watch(lp:FindFirstChildOfClass("PlayerGui"))
+            watch(CoreGuiSvc)
+            task.delay(12, function() -- jendela pengamatan GUI baru
+                for _, c in ipairs(watchConns) do pcall(function() c:Disconnect() end) end
+            end)
+            refreshStatus(s.name)
             task.spawn(function()
                 local okRun, e = pcall(fn)
                 finished = true
@@ -489,6 +556,9 @@ local function runScript(s)
                 setOpen(false)
                 return
             end
+            RUN[s.name] = nil
+            for _, c in ipairs(watchConns) do pcall(function() c:Disconnect() end) end
+            refreshStatus(s.name)
             say("Script error: " .. tostring(runErr):sub(1, 50), COL.BAD)
         else
             say("Gagal: " .. tostring(lerr):sub(1, 40), COL.BAD)
@@ -847,6 +917,18 @@ do -- Script favorit (isi mengikuti bintang di tab Scripts)
                 b.TextWrapped = true
                 new("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4) }, b)
                 b.MouseButton1Click:Connect(function() runScript(sc) end)
+                local dot = new("Frame", {
+                    AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 8),
+                    Size = UDim2.fromOffset(8, 8), BorderSizePixel = 0, Visible = false,
+                    BackgroundColor3 = COL.ACCENT,
+                }, b)
+                corner(dot, 4)
+                addStatus(sc, b, function(on)
+                    b.BackgroundColor3 = on and COL.CHIP:Lerp(COL.ACCENT, 0.3) or COL.CHIP
+                    b.TextColor3 = on and COL.ACCENT or COL.TEXT
+                    dot.BackgroundColor3 = COL.ACCENT
+                    dot.Visible = on
+                end)
             end
         end
         if n == 0 then
@@ -1036,6 +1118,17 @@ do
         }, c)
         corner(badge, 12)
         txt(badge, s.name:sub(1, 1), 0, 0, 48, 48, 20, COL.ACCENT, FONT_H, Enum.TextXAlignment.Center)
+        local sdot = new("Frame", {
+            AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -4, 0, 4),
+            Size = UDim2.fromOffset(9, 9), BorderSizePixel = 0, Visible = false,
+            BackgroundColor3 = COL.ACCENT,
+        }, badge)
+        corner(sdot, 5)
+        addStatus(s, badge, function(on)
+            badge.BackgroundTransparency = on and 0.45 or 0.85
+            sdot.BackgroundColor3 = COL.ACCENT
+            sdot.Visible = on
+        end)
         txt(c, s.name, 80, 18, 260, 22, 15, COL.TEXT, FONT_B)
         txt(c, s.note or "Diambil langsung dari server", 80, 42, 260, 16, 11, COL.MUTED, FONT)
         mkStar(c, 550 - 18 - 120 - 8 - 40, 24, 40, 34, s)
