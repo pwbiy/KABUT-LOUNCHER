@@ -1,5 +1,5 @@
 -- KABUT LAUNCHER v3 : 1 key = 1 IP, banyak akun. Script diambil dari server
-local SERVER = "https://kabut-auth.NAMAKAMU.workers.dev" -- ganti dengan URL Worker kamu
+local SERVER = "https://kabut-auth.pawbiiy.workers.dev" -- ganti dengan URL Worker kamu
 local KEYFILE = "kabut_key.txt"
 
 local SCRIPTS = {
