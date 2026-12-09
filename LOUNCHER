@@ -470,7 +470,7 @@ local function runScript(s)
     else
         local fn, lerr = loadstring(src)
         if fn then
-            -- jalankan dulu; launcher baru ditutup kalau script tidak langsung error
+            -- jalankan dulu; kalau script langsung error, launcher tetap terbuka dan menampilkan pesannya
             local finished, runErr = false, nil
             task.spawn(function()
                 local okRun, e = pcall(fn)
@@ -483,7 +483,10 @@ local function runScript(s)
             local t0 = os.clock()
             while not finished and os.clock() - t0 < 2 do task.wait(0.05) end
             if runErr == nil then
-                gui:Destroy()
+                -- launcher tidak ditutup, cukup diminimize (tombol K / tombol toggle membukanya lagi)
+                scriptBusy = false
+                say(s.name .. " berjalan.", COL.GOOD)
+                setOpen(false)
                 return
             end
             say("Script error: " .. tostring(runErr):sub(1, 50), COL.BAD)
