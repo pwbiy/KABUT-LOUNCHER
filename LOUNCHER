@@ -1216,6 +1216,21 @@ local function fireAdminState()
     for _, f in ipairs(adminStateFns) do pcall(f) end
 end
 
+local hookedBridge
+local function hookBridge(br)
+    if not br or hookedBridge == br then return end
+    hookedBridge = br
+    pcall(function()
+        br.onNotify(function(title, text) say(tostring(title) .. ": " .. tostring(text), COL.TEXT) end)
+        if br.onError then
+            br.onError(function(name, err)
+                local msg = tostring(err):gsub("^.-:%d+:%s*", "")
+                say(tostring(name) .. ": " .. msg:sub(1, 40), COL.BAD)
+            end)
+        end
+    end)
+end
+
 local function ensureAdmin()
     if adminBridge() or adminLoading then return end
     if scriptBusy then
@@ -1234,11 +1249,9 @@ local function ensureAdmin()
         adminLoading = false
         local br = adminBridge()
         if br then
-            pcall(function()
-                br.onNotify(function(title, text) say(tostring(title) .. ": " .. tostring(text), COL.TEXT) end)
-            end)
+            hookBridge(br)
         else
-            say("Mesin command gagal dimuat.", COL.BAD)
+            say("Mesin command gagal dimuat. Pastikan ADMIN-COMMAND versi baru sudah di repo.", COL.BAD)
         end
         fireAdminState()
     end)
@@ -1271,6 +1284,7 @@ local function adminRun(str)
     str = (tostring(str or ""):gsub("^%s+", ""):gsub("%s+$", ""))
     if str == "" then return false end
     local br = adminBridge()
+    hookBridge(br)
     if not br then
         say("Mesin command belum siap, memuat...", COL.MUTED)
         ensureAdmin()
@@ -1279,7 +1293,7 @@ local function adminRun(str)
     local ok, err = br.run(str)
     pushRecent(str)
     if ok then
-        say("Dijalankan: " .. str, COL.GOOD)
+        say("Dikirim: " .. str, COL.MUTED)
     else
         say("Error: " .. tostring(err):sub(1, 44), COL.BAD)
     end
