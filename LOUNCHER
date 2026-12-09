@@ -1,10 +1,15 @@
--- KABUT LAUNCHER v4 : 1 key = 1 IP, banyak akun. Script diambil dari server
 local SERVER = "https://kabut-key.pawbiiy.workers.dev/admin" -- alamat Worker (tanpa garis miring di akhir)
 local KEYFILE = "kabut_key.txt"
+local SETTINGS_FILE = "kabut_settings.txt"
 
+-- id = diambil dari server Worker kamu (/s?s=id). url = diambil langsung dari link publik.
+-- Pastikan id "kabutcam" dan "emote" sama dengan yang terdaftar di Worker.
 local SCRIPTS = {
-    { name = "KABUT HUB", id = "kabut" },
-    { name = "EVABUT",    id = "evabut" },
+    { name = "KABUT HUB",      id = "kabut" },
+    { name = "EVABUT",         id = "evabut" },
+    { name = "KABUT CAM",      id = "kabutcam" },
+    { name = "EMOTE",          id = "emote" },
+    { name = "INFINITE YIELD", url = "https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source", note = "Dari GitHub (EdgeIY)" },
 }
 
 local DISCORD_LINK = "https://discord.gg/kabut"
@@ -13,6 +18,10 @@ local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local TS = game:GetService("TweenService")
 local HttpService = game:GetService("HttpService")
+local RunService = game:GetService("RunService")
+local Stats = game:GetService("Stats")
+local MarketplaceService = game:GetService("MarketplaceService")
+local TeleportService = game:GetService("TeleportService")
 local lp = Players.LocalPlayer
 local parent = (gethui and gethui()) or lp:WaitForChild("PlayerGui")
 
@@ -20,219 +29,389 @@ local old = parent:FindFirstChild("KabutLauncher")
 if old then old:Destroy() end
 
 local COL = {
-    ROW = Color3.fromRGB(24, 24, 24),
-    HEAD = Color3.fromRGB(18, 18, 18),
-    TEXT = Color3.fromRGB(250, 250, 250),
-    MUTED = Color3.fromRGB(140, 140, 140),
-    ACCENT = Color3.fromRGB(210, 210, 210),
-    ACTIVE = Color3.fromRGB(78, 78, 78),
-    BAD = Color3.fromRGB(255, 107, 129),
-    GOOD = Color3.fromRGB(190, 235, 205),
+    DARK   = Color3.fromRGB(12, 15, 16),
+    CARD_T = Color3.fromRGB(28, 36, 38),
+    CARD_B = Color3.fromRGB(13, 17, 18),
+    CHIP   = Color3.fromRGB(32, 42, 44),
+    ACCENT = Color3.fromRGB(125, 211, 200),
+    TEXT   = Color3.fromRGB(246, 246, 248),
+    MUTED  = Color3.fromRGB(150, 150, 158),
+    WHITE  = Color3.fromRGB(240, 240, 242),
+    BAD    = Color3.fromRGB(255, 107, 129),
+    GOOD   = Color3.fromRGB(150, 225, 175),
 }
-local F = Enum.Font.GothamMedium
+local THEME = { cardBgs = {}, refresh = {}, glass = 0.08 }
+local FONT = Enum.Font.GothamMedium
+local FONT_B = Enum.Font.GothamBold
+local FONT_H = Enum.Font.GothamBlack
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "KabutLauncher"
-gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
-gui.DisplayOrder = 998
-gui.Parent = parent
+local BULAN = { "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli",
+    "Agustus", "September", "Oktober", "November", "Desember" }
 
-local function round(o, r) Instance.new("UICorner", o).CornerRadius = UDim.new(0, r or 8) end
+-- ---------- Pengaturan tersimpan ----------
 
-local dim = Instance.new("Frame")
-dim.Size = UDim2.fromScale(1, 1)
-dim.BackgroundColor3 = Color3.new(0, 0, 0)
-dim.BackgroundTransparency = 0.55
-dim.BorderSizePixel = 0
-dim.Parent = gui
+local SETTINGS = {
+    toggleKey = "Insert",
+    animations = true,
+    rememberKey = true,
+    favorites = {},
+    accent = "#7DD3C8",
+    bgStyle = "Bawaan",
+    cardGlass = "Normal",
+    uiScale = 1,
+    dimLevel = "Sedang",
+    showClock = true,
+    notif = true,
+}
 
-local card = Instance.new("Frame")
-card.Size = UDim2.fromOffset(340, 312)
-card.AnchorPoint = Vector2.new(0.5, 0.5)
-card.Position = UDim2.fromScale(0.5, 0.5)
-card.BackgroundColor3 = Color3.new(1, 1, 1)
-card.BorderSizePixel = 0
-card.Active = true
-card.Parent = dim
-round(card, 14)
-do
-    local g = Instance.new("UIGradient", card)
-    g.Color = ColorSequence.new(Color3.fromRGB(24, 24, 24), Color3.fromRGB(5, 5, 5))
-    g.Rotation = 115
-    local st = Instance.new("UIStroke", card)
-    st.Thickness = 1.5
-    st.Color = Color3.new(1, 1, 1)
-    st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-    local sg = Instance.new("UIGradient", st)
-    sg.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 170, 170))
-    sg.Rotation = 35
-    pcall(function()
-        TS:Create(sg, TweenInfo.new(7, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), {Rotation = 395}):Play()
+local function loadSettings()
+    if not (isfile and readfile and isfile(SETTINGS_FILE)) then return end
+    local ok, data = pcall(function() return HttpService:JSONDecode(readfile(SETTINGS_FILE)) end)
+    if ok and type(data) == "table" then
+        for k, v in pairs(data) do SETTINGS[k] = v end
+    end
+end
+local function saveSettings()
+    if not writefile then return end
+    pcall(writefile, SETTINGS_FILE, HttpService:JSONEncode(SETTINGS))
+end
+loadSettings()
+
+local function toggleKeycode()
+    local ok, code = pcall(function() return Enum.KeyCode[SETTINGS.toggleKey] end)
+    if ok and code then return code end
+    return Enum.KeyCode.Insert
+end
+
+-- ---------- Helper UI ----------
+
+local function new(class, props, par)
+    local o = Instance.new(class)
+    for k, v in pairs(props) do o[k] = v end
+    if par then o.Parent = par end
+    return o
+end
+local function corner(o, r) return new("UICorner", { CornerRadius = UDim.new(0, r) }, o) end
+local function stroke(o, trans, thick, col)
+    return new("UIStroke", {
+        Color = col or Color3.new(1, 1, 1),
+        Transparency = trans,
+        Thickness = thick or 1,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+    }, o)
+end
+local function tween(obj, t, props, style, dir)
+    if SETTINGS.animations then
+        TS:Create(obj, TweenInfo.new(t, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out), props):Play()
+    else
+        for k, v in pairs(props) do obj[k] = v end
+    end
+end
+local function txt(par, str, x, y, w, h, size, color, font, align)
+    return new("TextLabel", {
+        BackgroundTransparency = 1,
+        Text = str,
+        TextColor3 = color or COL.TEXT,
+        Font = font or FONT,
+        TextSize = size or 12,
+        Position = UDim2.fromOffset(x, y),
+        Size = UDim2.fromOffset(w, h),
+        TextXAlignment = align or Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Center,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+    }, par)
+end
+local function btn(par, str, x, y, w, h, o)
+    o = o or {}
+    local base = o.trans or 0.25
+    local b = new("TextButton", {
+        Position = UDim2.fromOffset(x, y),
+        Size = UDim2.fromOffset(w, h),
+        BackgroundColor3 = o.bg or COL.CHIP,
+        BackgroundTransparency = base,
+        Text = str,
+        TextColor3 = o.color or COL.TEXT,
+        Font = o.font or FONT_B,
+        TextSize = o.size or 12,
+        AutoButtonColor = false,
+        BorderSizePixel = 0,
+    }, par)
+    corner(b, o.radius or 10)
+    local s = stroke(b, 0.9)
+    b.MouseEnter:Connect(function()
+        tween(s, 0.15, { Transparency = 0.55 })
+        tween(b, 0.15, { BackgroundTransparency = math.max(base - 0.18, 0) })
     end)
-    local sc = Instance.new("UIScale", card)
-    sc.Scale = 0.9
-    TS:Create(sc, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
-end
-
-local function label(text, x, y, w, h, size, color, bold, align)
-    local l = Instance.new("TextLabel")
-    l.Size = UDim2.new(w, 0, 0, h)
-    l.Position = UDim2.fromOffset(x, y)
-    l.BackgroundTransparency = 1
-    l.Text = text
-    l.TextColor3 = color
-    l.Font = bold and Enum.Font.GothamBold or F
-    l.TextSize = size
-    l.TextWrapped = true
-    l.TextXAlignment = align or Enum.TextXAlignment.Center
-    l.TextYAlignment = Enum.TextYAlignment.Top
-    l.Parent = card
-    return l
-end
-
-local function mkButton(text, parentObj, size, pos, bg, col)
-    local b = Instance.new("TextButton")
-    b.Size, b.Position = size, pos
-    b.BackgroundColor3 = bg or COL.ROW
-    b.Text = text
-    b.TextColor3 = col or COL.TEXT
-    b.Font = F
-    b.TextSize = 12
-    b.AutoButtonColor = false
-    b.Parent = parentObj
-    round(b, 8)
-    local bs = Instance.new("UIStroke", b)
-    bs.Color = Color3.new(1, 1, 1)
-    bs.Transparency = 1
-    bs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-    b.MouseEnter:Connect(function() bs.Transparency = 0.2 end)
-    b.MouseLeave:Connect(function() bs.Transparency = 1 end)
+    b.MouseLeave:Connect(function()
+        tween(s, 0.15, { Transparency = 0.9 })
+        tween(b, 0.15, { BackgroundTransparency = base })
+    end)
     return b
 end
-
-local title = label("KABUT LAUNCHER", 14, 14, 1, 24, 20, COL.ACCENT, true)
-title.Size = UDim2.new(1, -28, 0, 24)
-local sub = label("PREMIUM ACCESS", 14, 40, 1, 16, 11, COL.MUTED, true)
-sub.Size = UDim2.new(1, -28, 0, 16)
-
-local close = mkButton("X", card, UDim2.fromOffset(26, 26), UDim2.new(1, -36, 0, 10), COL.ROW, COL.ACCENT)
-close.TextSize = 11
-close.MouseButton1Click:Connect(function() gui:Destroy() end)
-
-do -- drag (geser lewat bagian atas kartu)
-    local dragging, start, startPos
-    local grip = Instance.new("Frame")
-    grip.Size = UDim2.new(1, -50, 0, 56)
-    grip.BackgroundTransparency = 1
-    grip.ZIndex = 0
-    grip.Parent = card
-    grip.InputBegan:Connect(function(i)
-        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-            dragging, start, startPos = true, i.Position, card.Position
-        end
+local function tile(par, x, y, w, h, label, bg, accent, onClick)
+    local b = new("TextButton", {
+        Position = UDim2.fromOffset(x, y),
+        Size = UDim2.fromOffset(w, h),
+        BackgroundColor3 = bg,
+        BackgroundTransparency = 0.05,
+        Text = label,
+        TextColor3 = COL.TEXT,
+        Font = FONT_B,
+        TextSize = 11,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Bottom,
+        AutoButtonColor = false,
+        BorderSizePixel = 0,
+    }, par)
+    corner(b, 12)
+    new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10) }, b)
+    local s = stroke(b, 0.75, 1, accent)
+    local dot = new("Frame", {
+        Position = UDim2.fromOffset(0, 10),
+        Size = UDim2.fromOffset(16, 16),
+        BackgroundColor3 = accent,
+        BackgroundTransparency = 0.45,
+        BorderSizePixel = 0,
+    }, b)
+    corner(dot, 5)
+    b.MouseEnter:Connect(function()
+        tween(s, 0.15, { Transparency = 0.2 })
+        tween(b, 0.15, { BackgroundTransparency = 0 })
     end)
-    UIS.InputChanged:Connect(function(i)
-        if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-            local d = i.Position - start
-            card.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
-        end
+    b.MouseLeave:Connect(function()
+        tween(s, 0.15, { Transparency = 0.75 })
+        tween(b, 0.15, { BackgroundTransparency = 0.05 })
     end)
-    UIS.InputEnded:Connect(function(i)
-        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-            dragging = false
-        end
-    end)
+    if onClick then b.MouseButton1Click:Connect(onClick) end
+    return b
+end
+local function avatar(par, x, y, size, userId, ring)
+    local f = new("ImageLabel", {
+        Position = UDim2.fromOffset(x, y),
+        Size = UDim2.fromOffset(size, size),
+        BackgroundColor3 = COL.CHIP,
+        BorderSizePixel = 0,
+        Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(userId) .. "&w=150&h=150",
+    }, par)
+    corner(f, ring and size / 2 or math.floor(size * 0.26))
+    if ring then stroke(f, 0, 2, COL.DARK) else stroke(f, 0.6, 1) end
+    return f
 end
 
-local status = Instance.new("TextLabel")
-status.Size = UDim2.new(1, -28, 0, 30)
-status.Position = UDim2.new(0, 14, 1, -38)
-status.BackgroundTransparency = 1
-status.TextColor3 = COL.MUTED
-status.Font = F
-status.TextSize = 11
-status.TextWrapped = true
-status.Parent = card
-local function say(t, c) status.Text = t; status.TextColor3 = c or COL.MUTED end
+-- ---------- Kerangka GUI ----------
 
-local currentKey = ""
-local function call(path, extra)
-    local q = "?u=" .. lp.Name .. "&k=" .. HttpService:UrlEncode(currentKey) .. (extra or "")
-    return pcall(function() return game:HttpGet(SERVER .. path .. q) end)
-end
+local gui = new("ScreenGui", {
+    Name = "KabutLauncher",
+    ResetOnSpawn = false,
+    IgnoreGuiInset = true,
+    DisplayOrder = 998,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, parent)
 
-local login = Instance.new("Frame")
-login.Size = UDim2.new(1, 0, 1, -110)
-login.Position = UDim2.fromOffset(0, 66)
-login.BackgroundTransparency = 1
-login.Parent = card
-
-local menu = Instance.new("Frame")
-menu.Size = login.Size
-menu.Position = login.Position
-menu.BackgroundTransparency = 1
-menu.Visible = false
-menu.Parent = card
-
-local keyBox = Instance.new("TextBox")
-keyBox.Size = UDim2.new(1, -28, 0, 34)
-keyBox.Position = UDim2.fromOffset(14, 20)
-keyBox.BackgroundColor3 = COL.ROW
-keyBox.PlaceholderText = "Masukkan key kamu"
-keyBox.Text = ""
-keyBox.TextColor3 = COL.TEXT
-keyBox.PlaceholderColor3 = COL.MUTED
-keyBox.Font = F
-keyBox.TextSize = 12
-keyBox.ClearTextOnFocus = false
-keyBox.Parent = login
-round(keyBox, 8)
-do
-    local ks = Instance.new("UIStroke", keyBox)
-    ks.Color = Color3.fromRGB(62, 62, 62)
-    ks.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-    keyBox.Focused:Connect(function() ks.Color = Color3.fromRGB(170, 170, 170) end)
-    keyBox.FocusLost:Connect(function() ks.Color = Color3.fromRGB(62, 62, 62) end)
-end
-
-local enter = mkButton("MASUK", login, UDim2.new(1, -28, 0, 34), UDim2.fromOffset(14, 66), COL.ACTIVE, COL.TEXT)
-
-local dcLabel = Instance.new("TextLabel")
-dcLabel.Size = UDim2.new(1, -28, 0, 14)
-dcLabel.Position = UDim2.fromOffset(14, 110)
-dcLabel.BackgroundTransparency = 1
-dcLabel.Text = "Belum punya key?"
-dcLabel.TextColor3 = COL.MUTED
-dcLabel.Font = F
-dcLabel.TextSize = 11
-dcLabel.TextXAlignment = Enum.TextXAlignment.Center
-dcLabel.Parent = login
-
-local dcBtn = mkButton("GABUNG DISCORD", login, UDim2.new(1, -28, 0, 30), UDim2.fromOffset(14, 128), COL.ROW, COL.ACCENT)
-dcBtn.TextSize = 11
-dcBtn.MouseButton1Click:Connect(function()
-    local ok = false
-    if type(setclipboard) == "function" then
-        ok = pcall(setclipboard, DISCORD_LINK)
-    elseif type(toclipboard) == "function" then
-        ok = pcall(toclipboard, DISCORD_LINK)
-    end
-    if ok then
-        dcBtn.Text = "LINK DISALIN!"
-        task.delay(1.5, function()
-            if dcBtn.Parent then dcBtn.Text = "GABUNG DISCORD" end
-        end)
-    else
-        say(DISCORD_LINK, COL.ACCENT)
-    end
+local conns = {}
+local function track(c) conns[#conns + 1] = c; return c end
+gui.Destroying:Connect(function()
+    for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
 end)
 
-local function showMenu()
-    login.Visible = false
-    menu.Visible = true
-    say("Login sebagai " .. lp.Name, COL.GOOD)
+local ui = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, gui)
+local dim = new("Frame", {
+    Size = UDim2.fromScale(1, 1),
+    BackgroundColor3 = Color3.new(0, 0, 0),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+}, ui)
+THEME.dimGrad = new("UIGradient", {
+    Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.4),
+        NumberSequenceKeypoint.new(0.5, 0.62),
+        NumberSequenceKeypoint.new(1, 0.3),
+    }),
+    Rotation = 90,
+}, dim)
+
+-- semua tata letak dirancang di kanvas 1280x688 lalu diskalakan sesuai layar
+local root = new("Frame", {
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.5),
+    Size = UDim2.fromOffset(1280, 688),
+    BackgroundTransparency = 1,
+}, ui)
+local fit = new("UIScale", {}, root)
+-- skala & posisi dihitung dari area GUI yang sebenarnya (ui), bukan ViewportSize kamera,
+-- karena di sebagian executor ViewportSize lebih tinggi dari area yang terlihat sehingga
+-- launcher bergeser ke bawah dan terpotong. Posisi dihitung relatif terhadap ui sendiri,
+-- jadi tetap pas di tengah walau titik awal GUI tergeser (inset topbar dll).
+local function refit()
+    local sz = ui.AbsoluteSize
+    if sz.X <= 0 or sz.Y <= 0 then
+        local cam = workspace.CurrentCamera
+        sz = (cam and cam.ViewportSize) or gui.AbsoluteSize
+    end
+    if sz.X > 0 and sz.Y > 0 then
+        fit.Scale = math.clamp(math.min(sz.X / 1280, sz.Y / 688) * (tonumber(SETTINGS.uiScale) or 1), 0.3, 1.6)
+        root.Position = UDim2.fromOffset(math.floor(sz.X / 2 + 0.5), math.floor(sz.Y / 2 + 0.5))
+    end
 end
+refit()
+track(gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit))
+track(ui:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit))
+track(ui:GetPropertyChangedSignal("AbsolutePosition"):Connect(refit))
+do
+    local cam = workspace.CurrentCamera
+    if cam then track(cam:GetPropertyChangedSignal("ViewportSize"):Connect(refit)) end
+end
+
+-- ---------- Sistem kartu & halaman ----------
+
+local function newPage(par)
+    local f = new("Frame", {
+        Size = UDim2.fromOffset(1280, 688),
+        BackgroundTransparency = 1,
+        Visible = false,
+    }, par)
+    return { frame = f, cards = {}, token = 0 }
+end
+
+local function mkCard(page, x, y, w, h, radius)
+    radius = radius or 14
+    local g = new("CanvasGroup", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromOffset(x + w / 2, y + h / 2),
+        Size = UDim2.fromOffset(w, h),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        GroupTransparency = 1,
+        Active = true,
+    }, page.frame)
+    corner(g, radius)
+    local bg = new("Frame", {
+        Size = UDim2.fromScale(1, 1),
+        BackgroundColor3 = Color3.new(1, 1, 1),
+        BackgroundTransparency = THEME.glass,
+        BorderSizePixel = 0,
+        ZIndex = 0,
+    }, g)
+    THEME.cardBgs[#THEME.cardBgs + 1] = bg
+    new("UIGradient", { Color = ColorSequence.new(COL.CARD_T, COL.CARD_B), Rotation = 90 }, bg)
+    local rim = new("Frame", {
+        Position = UDim2.fromOffset(1, 1),
+        Size = UDim2.new(1, -2, 1, -2),
+        BackgroundTransparency = 1,
+        ZIndex = 20,
+    }, g)
+    corner(rim, radius - 1)
+    stroke(rim, 0.86, 1)
+    local sc = new("UIScale", { Scale = 1 }, g)
+    local entry = { g = g, sc = sc, tw = {} }
+    page.cards[#page.cards + 1] = entry
+    return g
+end
+
+local function cardTween(c, obj, info, props)
+    local t = TS:Create(obj, info, props)
+    c.tw[#c.tw + 1] = t
+    t:Play()
+end
+local function cancelCard(c)
+    for _, t in ipairs(c.tw) do pcall(function() t:Cancel() end) end
+    c.tw = {}
+end
+
+local function playIn(page)
+    page.token = page.token + 1
+    local tok = page.token
+    page.frame.Visible = true
+    for i, c in ipairs(page.cards) do
+        cancelCard(c)
+        if SETTINGS.animations then
+            c.g.GroupTransparency = 1
+            c.sc.Scale = 0.88
+            task.delay((i - 1) * 0.04, function()
+                if page.token ~= tok or not c.g.Parent then return end
+                cardTween(c, c.g, TweenInfo.new(0.35), { GroupTransparency = 0 })
+                cardTween(c, c.sc, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+            end)
+        else
+            c.g.GroupTransparency = 0
+            c.sc.Scale = 1
+        end
+    end
+end
+local function playOut(page)
+    if not page then return end
+    page.token = page.token + 1
+    local tok = page.token
+    for _, c in ipairs(page.cards) do
+        cancelCard(c)
+        if SETTINGS.animations then
+            cardTween(c, c.g, TweenInfo.new(0.2), { GroupTransparency = 1 })
+            cardTween(c, c.sc, TweenInfo.new(0.2), { Scale = 0.92 })
+        else
+            c.g.GroupTransparency = 1
+        end
+    end
+    task.delay(SETTINGS.animations and 0.22 or 0, function()
+        if page.token == tok then page.frame.Visible = false end
+    end)
+end
+
+-- ---------- State ----------
+
+local currentKey = ""
+local loggedIn = false
+local isOpen = true
+local activeTab = nil
+local currentPage = nil
+local listeningForKeybind = false
+
+local setTab, showDash, showLogin, setOpen
+
+local loginPage = newPage(root)
+local dashFrame = new("Frame", {
+    Size = UDim2.fromOffset(1280, 688),
+    BackgroundTransparency = 1,
+    Visible = false,
+}, root)
+local TABS = { "Home", "Scripts", "Server", "Settings" }
+local TABLABEL = { Home = "Home", Scripts = "Scripts", Server = "Server", Settings = "Setelan" }
+local pages = {}
+for _, n in ipairs(TABS) do pages[n] = newPage(dashFrame) end
+
+-- ---------- Toast status ----------
+
+local toast = new("TextLabel", {
+    AnchorPoint = Vector2.new(0.5, 0),
+    Position = UDim2.fromOffset(640, 506),
+    Size = UDim2.fromOffset(500, 30),
+    BackgroundColor3 = COL.DARK,
+    BackgroundTransparency = 1,
+    Text = "",
+    TextColor3 = COL.MUTED,
+    TextTransparency = 1,
+    Font = FONT,
+    TextSize = 12,
+    ZIndex = 50,
+}, root)
+corner(toast, 15)
+local toastTok = 0
+local function say(t, c, persist)
+    if SETTINGS.notif == false and not persist and c ~= COL.BAD then return end
+    toastTok = toastTok + 1
+    local tok = toastTok
+    toast.Text = t
+    toast.TextColor3 = c or COL.MUTED
+    tween(toast, 0.2, { TextTransparency = 0, BackgroundTransparency = 0.15 })
+    if not persist then
+        task.delay(4, function()
+            if toastTok == tok and toast.Parent then
+                tween(toast, 0.4, { TextTransparency = 1, BackgroundTransparency = 1 })
+            end
+        end)
+    end
+end
+
+-- ---------- Server: auth, script, aksi ----------
 
 local ERRTEXT = {
     NOKEY = "Key tidak ditemukan / sudah dicabut.",
@@ -246,14 +425,1020 @@ local function errMsg(code)
     return ERRTEXT[code] or ("Ditolak server (" .. tostring(code) .. ")")
 end
 
+local function call(path, extra)
+    local q = "?u=" .. lp.Name .. "&k=" .. HttpService:UrlEncode(currentKey) .. (extra or "")
+    return pcall(function() return game:HttpGet(SERVER .. path .. q) end)
+end
+
+local function copyToClipboard(text)
+    if type(setclipboard) == "function" then return pcall(setclipboard, text) end
+    if type(toclipboard) == "function" then return pcall(toclipboard, text) end
+    return false
+end
+
+local function copyText(text, okMsg, button, idleText)
+    if copyToClipboard(text) then
+        say(okMsg, COL.GOOD)
+        if button then
+            button.Text = "DISALIN!"
+            task.delay(1.5, function() if button.Parent then button.Text = idleText end end)
+        end
+    else
+        say(text, COL.TEXT)
+    end
+end
+
+local scriptBusy = false
+local function runScript(s)
+    if scriptBusy then return end
+    scriptBusy = true
+    say("Memuat " .. s.name .. "...", COL.MUTED, true)
+    local ok, src
+    if s.url then
+        ok, src = pcall(function() return game:HttpGet(s.url) end)
+    else
+        ok, src = call("/s", "&s=" .. s.id)
+    end
+    if not ok then
+        say("Tidak bisa terhubung ke server.", COL.BAD)
+    elseif tostring(src):sub(1, 4) == "ERR:" then
+        say(errMsg(tostring(src):match("^ERR:(%w+)")), COL.BAD)
+    else
+        local fn, lerr = loadstring(src)
+        if fn then
+            gui:Destroy()
+            task.spawn(fn)
+            return
+        end
+        say("Gagal: " .. tostring(lerr):sub(1, 40), COL.BAD)
+    end
+    scriptBusy = false
+end
+
+-- ---------- Favorit ----------
+
+local starBtns = {}
+local rebuildFavorites
+local function isFav(s) return SETTINGS.favorites[s.name] == true end
+local function paintStar(b, s)
+    b.Text = isFav(s) and "★" or "☆"
+    b.TextColor3 = isFav(s) and COL.ACCENT or COL.MUTED
+end
+local function toggleFav(s)
+    SETTINGS.favorites[s.name] = (not isFav(s)) or nil
+    saveSettings()
+    for _, b in ipairs(starBtns[s.name] or {}) do
+        if b.Parent then paintStar(b, s) end
+    end
+    rebuildFavorites()
+end
+local function mkStar(par, x, y, w, h, s)
+    local b = btn(par, "", x, y, w, h, { size = 16 })
+    paintStar(b, s)
+    starBtns[s.name] = starBtns[s.name] or {}
+    table.insert(starBtns[s.name], b)
+    b.MouseButton1Click:Connect(function() toggleFav(s) end)
+    return b
+end
+
+local function rejoin()
+    say("Rejoin...", COL.MUTED, true)
+    local ok = pcall(function()
+        if #Players:GetPlayers() <= 1 then
+            TeleportService:Teleport(game.PlaceId, lp)
+        else
+            TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, lp)
+        end
+    end)
+    if not ok then say("Gagal rejoin.", COL.BAD) end
+end
+
+local hopBusy = false
+local function serverHop()
+    if hopBusy then return end
+    hopBusy = true
+    say("Mencari server lain...", COL.MUTED, true)
+    local ok, body = pcall(function()
+        return game:HttpGet("https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100")
+    end)
+    if not ok then
+        say("Gagal mengambil daftar server.", COL.BAD)
+        hopBusy = false
+        return
+    end
+    local ok2, data = pcall(function() return HttpService:JSONDecode(body) end)
+    if not ok2 or type(data) ~= "table" or type(data.data) ~= "table" then
+        say("Daftar server tidak valid.", COL.BAD)
+        hopBusy = false
+        return
+    end
+    local choices = {}
+    for _, s in ipairs(data.data) do
+        if s.id ~= game.JobId and (s.playing or 0) < (s.maxPlayers or 0) then
+            choices[#choices + 1] = s
+        end
+    end
+    if #choices == 0 then
+        say("Tidak ada server lain yang tersedia.", COL.BAD)
+        hopBusy = false
+        return
+    end
+    local pick = choices[math.random(#choices)]
+    say("Pindah server...", COL.GOOD, true)
+    pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, pick.id, lp) end)
+    task.delay(6, function() hopBusy = false end)
+end
+
+-- ---------- Chrome: header, sidebar ----------
+
+local chrome = new("CanvasGroup", {
+    Size = UDim2.fromOffset(1280, 688),
+    BackgroundTransparency = 1,
+    GroupTransparency = 1,
+}, dashFrame)
+
+local function greeting()
+    local h = tonumber(os.date("%H")) or 12
+    local s = "Selamat malam"
+    if h < 11 then s = "Selamat pagi" elseif h < 15 then s = "Selamat siang" elseif h < 18 then s = "Selamat sore" end
+    return s .. ", " .. lp.DisplayName
+end
+
+txt(chrome, "WARKOP KABUT", 120, 22, 520, 32, 26, COL.TEXT, FONT_H)
+txt(chrome, greeting(), 120, 54, 500, 18, 12, COL.MUTED, FONT)
+
+local function pill(x, w, text)
+    local p = new("Frame", {
+        Position = UDim2.fromOffset(x, 30),
+        Size = UDim2.fromOffset(w, 38),
+        BackgroundColor3 = COL.DARK,
+        BackgroundTransparency = 0.12,
+        BorderSizePixel = 0,
+    }, chrome)
+    corner(p, 10)
+    stroke(p, 0.86)
+    local l = txt(p, text, 0, 0, w, 38, 12, COL.TEXT, FONT_B, Enum.TextXAlignment.Center)
+    l.RichText = true
+    return l
+end
+local execName = "Executor"
+pcall(function() if identifyexecutor then execName = tostring((identifyexecutor())) end end)
+pill(988, 104, execName)
+local clockLbl = pill(1102, 138, "--:--")
+
+-- sidebar kiri
+local rail = new("Frame", {
+    Position = UDim2.fromOffset(32, 100),
+    Size = UDim2.fromOffset(72, 560),
+    BackgroundColor3 = COL.DARK,
+    BackgroundTransparency = 0.1,
+    BorderSizePixel = 0,
+}, chrome)
+corner(rail, 16)
+stroke(rail, 0.84)
+txt(rail, "K", 0, 12, 72, 32, 22, COL.ACCENT, FONT_H, Enum.TextXAlignment.Center)
+new("Frame", {
+    Position = UDim2.fromOffset(20, 52), Size = UDim2.fromOffset(32, 1),
+    BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.85, BorderSizePixel = 0,
+}, rail)
+
+local hl = new("Frame", {
+    Position = UDim2.fromOffset(8, 66),
+    Size = UDim2.fromOffset(56, 56),
+    BackgroundColor3 = COL.ACCENT,
+    BackgroundTransparency = 0.84,
+    BorderSizePixel = 0,
+}, rail)
+corner(hl, 12)
+stroke(hl, 0.55, 1, COL.ACCENT)
+-- ikon sidebar digambar dari kotak/lingkaran (tanpa asset), warnanya mengikuti TextColor3 tombol
+local function buildIcon(kind, parent)
+    local ic = new("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromOffset(28, 28), BackgroundTransparency = 1, BorderSizePixel = 0,
+    }, parent)
+    local fills, strokes, texts, holes = {}, {}, {}, {}
+    local function box(x, y, w, h, r, rot, hole)
+        local f = new("Frame", {
+            Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), Rotation = rot or 0,
+            BackgroundColor3 = hole and COL.DARK or COL.MUTED, BorderSizePixel = 0,
+        }, ic)
+        if r and r > 0 then corner(f, r) end
+        if hole then holes[#holes + 1] = f else fills[#fills + 1] = f end
+        return f
+    end
+    if kind == "Home" then
+        box(7, 7, 14, 14, 2, 45)            -- atap
+        box(4, 14, 20, 12, 2)               -- badan
+        box(11, 17, 6, 9, 1, 0, true)       -- pintu
+    elseif kind == "Scripts" then
+        local fr = new("Frame", {
+            Position = UDim2.fromOffset(2, 5), Size = UDim2.fromOffset(24, 18), BackgroundTransparency = 1, BorderSizePixel = 0,
+        }, ic)
+        corner(fr, 5)
+        strokes[#strokes + 1] = stroke(fr, 0, 2, COL.MUTED)
+        local t = new("TextLabel", {
+            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = ">_", Font = FONT_H, TextSize = 11,
+            TextColor3 = COL.MUTED,
+        }, fr)
+        texts[#texts + 1] = t
+    elseif kind == "Server" then
+        box(3, 4, 22, 9, 3); box(3, 15, 22, 9, 3)
+        box(19, 6.5, 4, 4, 2, 0, true); box(19, 17.5, 4, 4, 2, 0, true)
+        box(6, 7.5, 8, 2, 1, 0, true); box(6, 18.5, 8, 2, 1, 0, true)
+    else -- Settings (gerigi)
+        box(6, 6, 16, 16, 3); box(6, 6, 16, 16, 3, 45)
+        box(10, 10, 8, 8, 4, 0, true)
+    end
+    local function paint(c)
+        for _, f in ipairs(fills) do f.BackgroundColor3 = c end
+        for _, st in ipairs(strokes) do st.Color = c end
+        for _, t in ipairs(texts) do t.TextColor3 = c end
+    end
+    return paint
+end
+local dockTip = new("TextLabel", {
+    Size = UDim2.fromOffset(80, 28), BackgroundColor3 = COL.DARK, BackgroundTransparency = 0.05,
+    Text = "", TextColor3 = COL.TEXT, Font = FONT_B, TextSize = 11, Visible = false, ZIndex = 60, BorderSizePixel = 0,
+}, chrome)
+corner(dockTip, 8)
+stroke(dockTip, 0.8)
+
+local dockBtns = {}
+for i, n in ipairs(TABS) do
+    local b = new("TextButton", {
+        Position = UDim2.fromOffset(8, 66 + (i - 1) * 64),
+        Size = UDim2.fromOffset(56, 56),
+        BackgroundTransparency = 1,
+        Text = "",
+        TextColor3 = COL.MUTED,
+        Font = FONT_B,
+        TextSize = 10,
+        AutoButtonColor = false,
+    }, rail)
+    dockBtns[n] = b
+    local paintIcon = buildIcon(n, b)
+    paintIcon(b.TextColor3)
+    b:GetPropertyChangedSignal("TextColor3"):Connect(function() paintIcon(b.TextColor3) end)
+    b.MouseEnter:Connect(function()
+        local label = TABLABEL[n]
+        dockTip.Text = label
+        dockTip.Size = UDim2.fromOffset(18 + #label * 7, 28)
+        dockTip.Position = UDim2.fromOffset(32 + 72 + 8, 100 + 66 + (i - 1) * 64 + 14)
+        dockTip.Visible = true
+    end)
+    b.MouseLeave:Connect(function() dockTip.Visible = false end)
+    b.MouseButton1Click:Connect(function() setTab(n) end)
+    b.MouseEnter:Connect(function() if activeTab ~= n then tween(b, 0.12, { TextColor3 = COL.TEXT }) end end)
+    b.MouseLeave:Connect(function() if activeTab ~= n then tween(b, 0.12, { TextColor3 = COL.MUTED }) end end)
+end
+local miniBtn = btn(rail, "Min", 8, 560 - 64, 56, 56, { size = 10, bg = COL.CHIP, trans = 0.4, color = COL.MUTED })
+
+-- ---------- Halaman login ----------
+
+do
+    local c = mkCard(loginPage, 470, 200, 340, 272, 16)
+    txt(c, "KABUT", 0, 22, 340, 30, 26, COL.TEXT, FONT_H, Enum.TextXAlignment.Center)
+    txt(c, "LAUNCHER  •  PREMIUM ACCESS", 0, 54, 340, 14, 10, COL.MUTED, FONT_B, Enum.TextXAlignment.Center)
+
+    local keyBox = new("TextBox", {
+        Position = UDim2.fromOffset(20, 90),
+        Size = UDim2.fromOffset(300, 40),
+        BackgroundColor3 = COL.CHIP,
+        BackgroundTransparency = 0.2,
+        PlaceholderText = "Masukkan key kamu",
+        Text = "",
+        TextColor3 = COL.TEXT,
+        PlaceholderColor3 = COL.MUTED,
+        Font = FONT,
+        TextSize = 12,
+        ClearTextOnFocus = false,
+        BorderSizePixel = 0,
+    }, c)
+    corner(keyBox, 10)
+    local ks = stroke(keyBox, 0.85)
+    keyBox.Focused:Connect(function() tween(ks, 0.15, { Transparency = 0.3 }) end)
+    keyBox.FocusLost:Connect(function()
+        tween(ks, 0.15, { Transparency = 0.85 })
+    end)
+
+    local enter = btn(c, "MASUK", 20, 142, 300, 40, { bg = COL.ACCENT, trans = 0, color = COL.DARK, size = 12 })
+    txt(c, "Belum punya key?", 0, 196, 340, 14, 11, COL.MUTED, FONT, Enum.TextXAlignment.Center)
+    local dc = btn(c, "GABUNG DISCORD", 20, 216, 300, 34, { size = 11 })
+    dc.MouseButton1Click:Connect(function()
+        copyText(DISCORD_LINK, "Link Discord disalin", dc, "GABUNG DISCORD")
+    end)
+
+    -- tryLogin dibuat di bawah; tombol memanggil lewat tabel agar urutan deklarasi aman
+    loginPage.enter = enter
+    loginPage.keyBox = keyBox
+end
+
+-- ---------- Home ----------
+
+local fpsNum, pingLbl, playersLbl, uptimeLbl, keyMask
+local statFriends, statOnline
+local friendsCount, friendsText, friendsRow
+local updateInfo
+
+local function title(card, str)
+    return txt(card, str, 18, 14, 240, 18, 12, COL.ACCENT, FONT_B)
+end
+
+local home = pages.Home
+
+do -- Profil (horizontal)
+    local c = mkCard(home, 120, 100, 440, 140)
+    avatar(c, 18, 18, 90, lp.UserId, false)
+    txt(c, lp.DisplayName, 126, 18, 290, 24, 18, COL.TEXT, FONT_B)
+    txt(c, "@" .. lp.Name, 126, 42, 290, 16, 11, COL.MUTED, FONT)
+
+    local function stat(x, value, label)
+        local v = txt(c, value, x, 70, 70, 20, 15, COL.TEXT, FONT_B)
+        txt(c, label, x, 90, 70, 14, 10, COL.MUTED, FONT)
+        return v
+    end
+    statFriends = stat(126, "...", "Teman")
+    stat(210, tostring(lp.AccountAge) .. "d", "Umur akun")
+    statOnline = stat(300, "...", "Online")
+
+    local d = os.date("*t", os.time() - lp.AccountAge * 86400)
+    txt(c, "Bergabung " .. BULAN[d.month] .. " " .. d.year, 18, 120, 400, 14, 10, COL.MUTED, FONT)
+end
+
+do -- Performa
+    local c = mkCard(home, 576, 100, 200, 140)
+    title(c, "Performa")
+    fpsNum = txt(c, "--", 18, 46, 160, 50, 40, COL.TEXT, FONT_H)
+    txt(c, "FPS", 18, 104, 100, 14, 11, COL.MUTED, FONT)
+end
+
+do -- Server ini (statistik kiri, tombol kanan)
+    local c = mkCard(home, 792, 100, 448, 140)
+    title(c, "Server Ini")
+    local function stat(x, value, label)
+        local v = txt(c, value, x, 46, 90, 24, 18, COL.TEXT, FONT_B)
+        txt(c, label, x, 72, 90, 14, 10, COL.MUTED, FONT)
+        return v
+    end
+    playersLbl = stat(18, "-", "Pemain")
+    pingLbl = stat(110, "-", "Ping")
+    uptimeLbl = stat(202, "-", "Uptime")
+    local rj = btn(c, "Rejoin", 306, 44, 124, 36, { size = 11 })
+    rj.MouseButton1Click:Connect(rejoin)
+    local sh = btn(c, "Server hop", 306, 90, 124, 36, { size = 11 })
+    sh.MouseButton1Click:Connect(serverHop)
+end
+
+do -- Script favorit (isi mengikuti bintang di tab Scripts)
+    local CARD_W, CARD_H = 440, 210 -- ubah ukuran kartu di sini, tombol ikut menyesuaikan
+    local c = mkCard(home, 120, 256, CARD_W, CARD_H)
+    title(c, "Script Favorit")
+    local holder = new("Frame", {
+        Position = UDim2.fromOffset(0, 40),
+        Size = UDim2.new(1, 0, 1, -40),
+        BackgroundTransparency = 1,
+    }, c)
+    rebuildFavorites = function()
+        for _, ch in ipairs(holder:GetChildren()) do ch:Destroy() end
+        -- tata letak otomatis (bento): grid selalu memenuhi seluruh ruang kartu, tanpa sisa kosong.
+        -- 1-3 favorit: satu baris. 4+ : dua baris seimbang (baris atas dapat sisa kalau ganjil).
+        -- Setiap baris dibagi rata sepanjang lebar, dan tinggi baris dibagi rata sepanjang tinggi.
+        local GAP, PAD, MAXN = 8, 14, 8
+        local availW = CARD_W - PAD * 2
+        local availH = CARD_H - 40 - 14
+        local favs = {}
+        for _, sc in ipairs(SCRIPTS) do
+            if isFav(sc) and #favs < MAXN then favs[#favs + 1] = sc end
+        end
+        local n = #favs
+        local rowsN = (n > 3) and 2 or 1
+        local rowH = (availH - (rowsN - 1) * GAP) / rowsN
+        local idx = 1
+        for r = 1, rowsN do
+            local inRow = (rowsN == 1) and n or ((r == 1) and math.ceil(n / 2) or math.floor(n / 2))
+            local w = (availW - (inRow - 1) * GAP) / inRow
+            for k = 0, inRow - 1 do
+                local sc = favs[idx]; idx = idx + 1
+                local b = btn(holder, sc.name, PAD + k * (w + GAP), (r - 1) * (rowH + GAP), w, rowH,
+                    { size = 12, color = COL.TEXT, radius = 12 })
+                b.TextWrapped = true
+                new("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4) }, b)
+                b.MouseButton1Click:Connect(function() runScript(sc) end)
+            end
+        end
+        if n == 0 then
+            local t = txt(holder, "Belum ada favorit. Buka tab Scripts lalu tekan bintang di samping script agar muncul di sini.", 18, 6, 404, 40, 12, COL.MUTED, FONT)
+            t.TextWrapped = true; t.TextYAlignment = Enum.TextYAlignment.Top; t.TextTruncate = Enum.TextTruncate.None
+            local go = btn(holder, "Buka tab Scripts", 18, 64, 160, 36, { size = 11 })
+            go.MouseButton1Click:Connect(function() setTab("Scripts") end)
+        end
+    end
+    rebuildFavorites()
+end
+
+do -- Game
+    local c = mkCard(home, 576, 256, 340, 210)
+    title(c, "Game")
+    local icon = new("ImageLabel", {
+        Position = UDim2.fromOffset(18, 46),
+        Size = UDim2.fromOffset(64, 64),
+        BackgroundColor3 = COL.CHIP,
+        BorderSizePixel = 0,
+        Image = "rbxthumb://type=GameIcon&id=" .. tostring(game.GameId) .. "&w=150&h=150",
+    }, c)
+    corner(icon, 14)
+    stroke(icon, 0.7, 1)
+    local nameL = txt(c, game.Name, 96, 48, 226, 22, 15, COL.TEXT, FONT_B)
+    local byL = txt(c, "", 96, 72, 226, 16, 11, COL.MUTED, FONT)
+    txt(c, "Place " .. tostring(game.PlaceId), 96, 92, 226, 16, 11, COL.MUTED, FONT)
+    local cl = btn(c, "Copy link", 18, 154, 150, 36, { size = 11 })
+    cl.MouseButton1Click:Connect(function()
+        copyText("https://www.roblox.com/games/" .. game.PlaceId, "Link game disalin", cl, "Copy link")
+    end)
+    local jb = btn(c, "Job ID", 176, 154, 146, 36, { size = 11 })
+    jb.MouseButton1Click:Connect(function()
+        copyText(game.JobId, "Job ID disalin", jb, "Job ID")
+    end)
+    task.spawn(function()
+        local ok, info = pcall(function() return MarketplaceService:GetProductInfo(game.PlaceId) end)
+        if ok and type(info) == "table" then
+            nameL.Text = tostring(info.Name or game.Name)
+            if info.Creator and info.Creator.Name then byL.Text = "Oleh " .. tostring(info.Creator.Name) end
+        end
+    end)
+end
+
+do -- Teman online
+    local c = mkCard(home, 932, 256, 308, 210)
+    title(c, "Teman Online")
+    friendsCount = txt(c, "-", 0, 14, 290, 18, 12, COL.MUTED, FONT, Enum.TextXAlignment.Right)
+    friendsRow = new("Frame", {
+        Position = UDim2.fromOffset(0, 54),
+        Size = UDim2.fromOffset(308, 38),
+        BackgroundTransparency = 1,
+    }, c)
+    friendsText = txt(c, "Memuat...", 18, 120, 272, 16, 11, COL.MUTED, FONT)
+end
+
+do -- Status key
+    local c = mkCard(home, 120, 482, 360, 178)
+    title(c, "Status Key")
+    local badge = new("Frame", {
+        Position = UDim2.fromOffset(18, 44),
+        Size = UDim2.fromOffset(48, 48),
+        BackgroundColor3 = COL.ACCENT,
+        BackgroundTransparency = 0.85,
+        BorderSizePixel = 0,
+    }, c)
+    corner(badge, 12)
+    txt(badge, "K", 0, 0, 48, 48, 20, COL.ACCENT, FONT_H, Enum.TextXAlignment.Center)
+    txt(c, "Akses aktif", 78, 46, 250, 20, 14, COL.GOOD, FONT_B)
+    keyMask = txt(c, "Key: -", 78, 68, 250, 16, 11, COL.MUTED, FONT)
+    txt(c, "1 key = 1 IP, banyak akun", 78, 84, 250, 14, 10, COL.MUTED, FONT)
+    local sw = btn(c, "Ganti key", 18, 126, 324, 36, { size = 11 })
+    sw.MouseButton1Click:Connect(function()
+        if delfile then pcall(delfile, KEYFILE) end
+        currentKey = ""
+        showLogin(true)
+    end)
+end
+
+do -- Info sesi & karakter (diperbarui tiap 0,5 detik)
+    local c = mkCard(home, 496, 482, 744, 178)
+    title(c, "Info")
+    new("Frame", {
+        Position = UDim2.fromOffset(372, 46), Size = UDim2.fromOffset(1, 118),
+        BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.9, BorderSizePixel = 0,
+    }, c)
+    local function row(x, i, label)
+        local y = 46 + (i - 1) * 31
+        txt(c, label, x, y, 120, 22, 11, COL.MUTED, FONT)
+        return txt(c, "-", x + 124, y, 210, 22, 11, COL.TEXT, FONT_B)
+    end
+    local vExec = row(18, 1, "Executor")
+    local vDev = row(18, 2, "Perangkat")
+    local vMem = row(18, 3, "Memori")
+    local vJob = row(18, 4, "Job ID")
+    local vHp = row(392, 1, "Nyawa")
+    local vWs = row(392, 2, "Kecepatan jalan")
+    local vJp = row(392, 3, "Kekuatan lompat")
+    local vPos = row(392, 4, "Posisi")
+
+    vExec.Text = execName
+    vDev.Text = (UIS.TouchEnabled and not UIS.KeyboardEnabled) and "Mobile (layar sentuh)" or "PC (keyboard)"
+    vJob.Text = (game.JobId ~= "" and (game.JobId:sub(1, 13) .. "...")) or "Studio / privat"
+
+    updateInfo = function()
+        local okM, mem = pcall(function() return Stats:GetTotalMemoryUsageMb() end)
+        vMem.Text = okM and mem and (math.floor(mem) .. " MB") or "-"
+        local char = lp.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if hum then
+            vHp.Text = math.floor(hum.Health) .. " / " .. math.floor(hum.MaxHealth)
+            vWs.Text = tostring(math.floor(hum.WalkSpeed * 10 + 0.5) / 10)
+            vJp.Text = tostring(math.floor(hum.JumpPower * 10 + 0.5) / 10)
+        else
+            vHp.Text, vWs.Text, vJp.Text = "-", "-", "-"
+        end
+        if hrp then
+            local p = hrp.Position
+            vPos.Text = math.floor(p.X) .. ", " .. math.floor(p.Y) .. ", " .. math.floor(p.Z)
+        else
+            vPos.Text = "-"
+        end
+    end
+    updateInfo()
+end
+
+-- data profil & teman (async, tidak menahan UI)
+task.spawn(function()
+    local okF, pagesObj = pcall(function() return Players:GetFriendsAsync(lp.UserId) end)
+    if okF and pagesObj then
+        local n, guard = 0, 0
+        while guard < 20 do
+            guard = guard + 1
+            local okP, pg = pcall(function() return pagesObj:GetCurrentPage() end)
+            if not okP or type(pg) ~= "table" then break end
+            n = n + #pg
+            if pagesObj.IsFinished then break end
+            if not pcall(function() pagesObj:AdvanceToNextPageAsync() end) then break end
+        end
+        if statFriends.Parent then statFriends.Text = tostring(n) end
+    elseif statFriends.Parent then
+        statFriends.Text = "-"
+    end
+end)
+task.spawn(function()
+    local ok, list = pcall(function() return lp:GetFriendsOnline(200) end)
+    if not ok or type(list) ~= "table" then
+        statOnline.Text = "-"
+        friendsCount.Text = "-"
+        friendsText.Text = "Tidak bisa memuat teman online"
+        return
+    end
+    local inGame = 0
+    for _, f in ipairs(list) do
+        if f.PlaceId == game.PlaceId or tostring(f.GameId) == game.JobId then inGame = inGame + 1 end
+    end
+    statOnline.Text = tostring(#list)
+    friendsCount.Text = tostring(#list)
+    for i = 1, math.min(#list, 7) do
+        local id = list[i].VisitorId or list[i].UserId
+        if id then avatar(friendsRow, 18 + (i - 1) * 34, 1, 36, id, true) end
+    end
+    if #list == 0 then
+        friendsText.Text = "Tidak ada teman yang online"
+    elseif inGame > 0 then
+        friendsText.Text = inGame .. " teman ada di game ini"
+    else
+        friendsText.Text = "Tidak ada yang ada di game ini"
+    end
+end)
+
+-- ---------- Scripts (semua script, bintang = tampil di Home) ----------
+
+do
+    local p = pages.Scripts
+    for i, s in ipairs(SCRIPTS) do
+        local col = (i - 1) % 2
+        local row = math.floor((i - 1) / 2)
+        local c = mkCard(p, 120 + col * 570, 100 + row * 98, 550, 82)
+        local badge = new("Frame", {
+            Position = UDim2.fromOffset(18, 17),
+            Size = UDim2.fromOffset(48, 48),
+            BackgroundColor3 = COL.ACCENT,
+            BackgroundTransparency = 0.85,
+            BorderSizePixel = 0,
+        }, c)
+        corner(badge, 12)
+        txt(badge, s.name:sub(1, 1), 0, 0, 48, 48, 20, COL.ACCENT, FONT_H, Enum.TextXAlignment.Center)
+        txt(c, s.name, 80, 18, 260, 22, 15, COL.TEXT, FONT_B)
+        txt(c, s.note or "Diambil langsung dari server", 80, 42, 260, 16, 11, COL.MUTED, FONT)
+        mkStar(c, 550 - 18 - 120 - 8 - 40, 24, 40, 34, s)
+        local run = btn(c, "JALANKAN", 550 - 18 - 120, 24, 120, 34, { bg = COL.ACCENT, trans = 0, color = COL.DARK, size = 11 })
+        run.MouseButton1Click:Connect(function() runScript(s) end)
+    end
+end
+
+-- ---------- Server (Discord) ----------
+
+do
+    local p = pages.Server
+    local l = mkCard(p, 120, 100, 550, 190)
+    title(l, "Server Discord")
+    local d = txt(l, "Update, pengumuman, dan bantuan seputar key ada di sini.", 18, 44, 514, 40, 12, COL.MUTED, FONT)
+    d.TextWrapped = true; d.TextYAlignment = Enum.TextYAlignment.Top; d.TextTruncate = Enum.TextTruncate.None
+    local b = btn(l, "SALIN LINK DISCORD", 18, 104, 220, 38, { bg = COL.ACCENT, trans = 0, color = COL.DARK, size = 11 })
+    b.MouseButton1Click:Connect(function()
+        copyText(DISCORD_LINK, "Link Discord disalin", b, "SALIN LINK DISCORD")
+    end)
+    txt(l, DISCORD_LINK, 18, 152, 514, 16, 11, COL.MUTED, FONT)
+
+    local r = mkCard(p, 690, 100, 550, 190)
+    title(r, "Tentang key")
+    local t = txt(r, "1 key = 1 IP, bisa dipakai di banyak akun. Kalau IP kamu berubah atau key bermasalah, hubungi admin lewat Discord untuk reset.", 18, 44, 514, 40, 12, COL.MUTED, FONT)
+    t.TextWrapped = true; t.TextYAlignment = Enum.TextYAlignment.Top; t.TextTruncate = Enum.TextTruncate.None
+
+    -- owner script (ubah daftar nama di sini)
+    local OWNERS = { "Belial", "Pawbi" }
+    txt(r, "Owner script", 18, 100, 300, 16, 11, COL.MUTED, FONT)
+    for i, name in ipairs(OWNERS) do
+        local x = 18 + (i - 1) * 266
+        local chip = new("Frame", {
+            Position = UDim2.fromOffset(x, 122), Size = UDim2.fromOffset(248, 48),
+            BackgroundColor3 = COL.CHIP, BackgroundTransparency = 0.35, BorderSizePixel = 0,
+        }, r)
+        corner(chip, 12); stroke(chip, 0.9)
+        local bd = new("Frame", {
+            Position = UDim2.fromOffset(8, 8), Size = UDim2.fromOffset(32, 32),
+            BackgroundColor3 = COL.ACCENT, BackgroundTransparency = 0.8, BorderSizePixel = 0,
+        }, chip)
+        corner(bd, 16)
+        txt(bd, name:sub(1, 1), 0, 0, 32, 32, 14, COL.ACCENT, FONT_H, Enum.TextXAlignment.Center)
+        txt(chip, name, 50, 7, 190, 20, 14, COL.TEXT, FONT_B)
+        txt(chip, "Owner", 50, 26, 190, 14, 10, COL.MUTED, FONT)
+    end
+
+    -- info lengkap semua script (otomatis ikut daftar SCRIPTS di atas; kunci = nama script)
+    local INFO = {
+        ["KABUT HUB"] = "Hub avatar visual (LARP) dengan 4 tab: AVATAR (aksesori, kepala, badan, pakaian beserta preset), FRIENDS, COPY (salin avatar pemain lain dan ID outfit), dan SETTINGS (tema warna, ukuran dan posisi UI, simpan otomatis).",
+        ["EVABUT"] = "Paket tools untuk game Evade. Boost FPS, hapus objek (pohon tanpa hitbox, terrain, rumput, bunga) dan langit jadi warna polos, tab Hitbox dengan preset Pagar, Tiang, dan Cactus, serta tab Keystrokes yang tombolnya bisa diubah ukuran dan dinonaktifkan.",
+        ["KABUT CAM"] = "Panel kamera dengan tab CAM (kontrol kamera dan Time Stop), FREECAM (termasuk FOV), PRESETS (simpan preset kamera), dan KEYS (ubah tombol pintasan). Berjalan sendiri, tidak perlu KABUT HUB.",
+        ["EMOTE"] = "Emote & Animation dari 7yd7 (GitHub): menu emote dan animasi tambahan untuk karaktermu. Dijalankan sendiri, tidak lagi lewat KABUT HUB.",
+        ["INFINITE YIELD"] = "Admin command populer dari GitHub (EdgeIY). Menyediakan ratusan perintah lewat command bar, seperti terbang, noclip, teleport, dan ubah kecepatan. Ini script publik, bukan buatan tim KABUT.",
+    }
+    local HOWTO = "Buka tab Scripts lalu tekan JALANKAN. Tekan bintang untuk memasukkan script ke kartu Script Favorit di Home agar bisa dijalankan sekali klik. Script KABUT diambil dari server memakai key kamu (1 key = 1 IP)."
+
+    local CW, CH, GX, GY = 362, 169, 17, 16
+    local function infoCard(i, letter, name, ownerText, desc)
+        local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
+        local c = mkCard(p, 120 + col * (CW + GX), 306 + row * (CH + GY), CW, CH)
+        local bd = new("Frame", {
+            Position = UDim2.fromOffset(16, 14), Size = UDim2.fromOffset(38, 38),
+            BackgroundColor3 = COL.ACCENT, BackgroundTransparency = 0.85, BorderSizePixel = 0,
+        }, c)
+        corner(bd, 10)
+        txt(bd, letter, 0, 0, 38, 38, 16, COL.ACCENT, FONT_H, Enum.TextXAlignment.Center)
+        txt(c, name, 64, 13, CW - 80, 20, 14, COL.TEXT, FONT_B)
+        txt(c, ownerText, 64, 34, CW - 80, 16, 10, COL.MUTED, FONT)
+        local d = txt(c, desc, 16, 62, CW - 32, 96, 11, COL.TEXT, FONT)
+        d.TextTransparency = 0.25
+        d.TextWrapped = true; d.TextYAlignment = Enum.TextYAlignment.Top; d.TextTruncate = Enum.TextTruncate.None
+    end
+    for i, sc in ipairs(SCRIPTS) do
+        if i <= 6 then
+            infoCard(i, sc.name:sub(1, 1), sc.name,
+                "Owner: " .. (sc.id and table.concat(OWNERS, " & ") or "EdgeIY") .. (sc.name == "EMOTE" and "  ·  asli: 7yd7" or ""),
+                INFO[sc.name] or (sc.id and "Script dari server WARKOP KABUT." or (sc.note or "Script publik.")))
+        end
+    end
+    if #SCRIPTS < 6 then infoCard(#SCRIPTS + 1, "i", "Cara Pakai", "Launcher KABUT", HOWTO) end
+end
+
+-- ---------- Setelan ----------
+
+local keyBtn
+do
+    local p = pages.Settings
+    local left = mkCard(p, 120, 100, 550, 200)
+    title(left, "Antarmuka")
+    local right = mkCard(p, 690, 100, 550, 200)
+    title(right, "Akun")
+
+    local function mkToggle(card, y, label, get, set)
+        txt(card, label, 18, y, 330, 30, 12, COL.TEXT, FONT)
+        local b = btn(card, get() and "AKTIF" or "NONAKTIF", 550 - 18 - 110, y, 110, 30,
+            { size = 11, color = get() and COL.GOOD or COL.MUTED })
+        b.MouseButton1Click:Connect(function()
+            local v = not get()
+            set(v)
+            b.Text = v and "AKTIF" or "NONAKTIF"
+            b.TextColor3 = v and COL.GOOD or COL.MUTED
+            saveSettings()
+        end)
+        return b
+    end
+
+    txt(left, "Tombol buka/tutup", 18, 52, 330, 30, 12, COL.TEXT, FONT)
+    keyBtn = btn(left, SETTINGS.toggleKey, 550 - 18 - 110, 52, 110, 30, { size = 11, color = COL.ACCENT })
+    keyBtn.MouseButton1Click:Connect(function()
+        listeningForKeybind = true
+        keyBtn.Text = "Tekan tombol..."
+    end)
+    mkToggle(left, 96, "Animasi antarmuka", function() return SETTINGS.animations end, function(v) SETTINGS.animations = v end)
+    mkToggle(left, 140, "Notifikasi status", function() return SETTINGS.notif ~= false end, function(v) SETTINGS.notif = v end)
+
+    mkToggle(right, 52, "Ingat key otomatis", function() return SETTINGS.rememberKey end, function(v)
+        SETTINGS.rememberKey = v
+        if not v and delfile then pcall(delfile, KEYFILE) end
+    end)
+    local forget = btn(right, "Lupakan key tersimpan", 18, 100, 514, 36, { size = 11 })
+    forget.MouseButton1Click:Connect(function()
+        if delfile then pcall(delfile, KEYFILE) end
+        say("Key tersimpan dihapus.", COL.WHITE)
+    end)
+    local closeAll = btn(right, "Tutup launcher sepenuhnya", 18, 146, 514, 36, { size = 11, color = COL.BAD })
+    closeAll.MouseButton1Click:Connect(function() gui:Destroy() end)
+
+    -- ===== Tema & tampilan =====
+    local ACCENTS = {
+        { "Tosca", "#7DD3C8" }, { "Biru", "#6EA8FE" }, { "Ungu", "#A78BFA" }, { "Pink", "#F48FB1" },
+        { "Merah", "#F25C54" }, { "Oranye", "#FFA75A" }, { "Kuning", "#F0D060" }, { "Hijau", "#86D676" },
+    }
+    local BGS = {
+        { "Bawaan", Color3.fromRGB(12, 15, 16), Color3.fromRGB(28, 36, 38), Color3.fromRGB(13, 17, 18), Color3.fromRGB(32, 42, 44) },
+        { "Hitam", Color3.fromRGB(4, 4, 5), Color3.fromRGB(20, 20, 22), Color3.fromRGB(6, 6, 7), Color3.fromRGB(26, 26, 28) },
+        { "Biru malam", Color3.fromRGB(10, 13, 22), Color3.fromRGB(24, 32, 52), Color3.fromRGB(11, 15, 28), Color3.fromRGB(30, 40, 64) },
+        { "Ungu malam", Color3.fromRGB(15, 11, 22), Color3.fromRGB(36, 26, 52), Color3.fromRGB(16, 12, 26), Color3.fromRGB(44, 33, 64) },
+        { "Hijau malam", Color3.fromRGB(10, 18, 14), Color3.fromRGB(24, 42, 34), Color3.fromRGB(11, 20, 16), Color3.fromRGB(30, 52, 42) },
+    }
+    local GLASS = { Solid = 0, Normal = 0.08, Kaca = 0.3 }
+    local DIMS = { Mati = { 1, 1, 1 }, Ringan = { 0.75, 0.85, 0.7 }, Sedang = { 0.4, 0.62, 0.3 }, Gelap = { 0.15, 0.35, 0.05 } }
+
+    local function hexToColor(h)
+        h = tostring(h or ""):gsub("[#%s]", "")
+        if #h ~= 6 or h:find("%X") then return nil end
+        return Color3.fromRGB(tonumber(h:sub(1, 2), 16), tonumber(h:sub(3, 4), 16), tonumber(h:sub(5, 6), 16))
+    end
+    local function colorToHex(c)
+        return string.format("#%02X%02X%02X", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
+    end
+    local function near(a, b)
+        return math.abs(a.R - b.R) < 0.004 and math.abs(a.G - b.G) < 0.004 and math.abs(a.B - b.B) < 0.004
+    end
+    -- warna aksen digeser sedikit kalau kebetulan sama dengan warna lain di palet (supaya tidak tertukar)
+    local function uniq(c, list)
+        for _ = 1, 6 do
+            local hit = false
+            for _, o in ipairs(list) do if near(c, o) then hit = true break end end
+            if not hit then return c end
+            local r, g, b = math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5)
+            c = Color3.fromRGB(r > 127 and r - 3 or r + 3, g, b)
+        end
+        return c
+    end
+
+    local function recolor(map)
+        if #map == 0 then return end
+        local function m(c)
+            for _, pr in ipairs(map) do if near(c, pr[1]) then return pr[2] end end
+        end
+        local function frozen(o)
+            local x = o
+            while x and x ~= gui do
+                if x:GetAttribute("NoTheme") then return true end
+                x = x.Parent
+            end
+            return false
+        end
+        for _, o in ipairs(gui:GetDescendants()) do
+            if frozen(o) then
+                -- swatch & pratinjau tema: dibiarkan
+            elseif o:IsA("GuiObject") then
+                local n = m(o.BackgroundColor3)
+                if n then o.BackgroundColor3 = n end
+                if o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox") then
+                    n = m(o.TextColor3)
+                    if n then o.TextColor3 = n end
+                end
+            elseif o:IsA("UIStroke") then
+                local n = m(o.Color)
+                if n then o.Color = n end
+            elseif o:IsA("UIGradient") then
+                local kps, changed = o.Color.Keypoints, false
+                local out = {}
+                for i, k in ipairs(kps) do
+                    local n = m(k.Value)
+                    if n then changed = true end
+                    out[i] = ColorSequenceKeypoint.new(k.Time, n or k.Value)
+                end
+                if changed then o.Color = ColorSequence.new(out) end
+            end
+        end
+    end
+
+    local function applyLook()
+        local bg
+        for _, st in ipairs(BGS) do if st[1] == SETTINGS.bgStyle then bg = st end end
+        bg = bg or BGS[1]
+        local acc = hexToColor(SETTINGS.accent) or COL.ACCENT
+        acc = uniq(acc, { bg[2], bg[3], bg[4], bg[5], COL.TEXT, COL.MUTED, COL.WHITE, COL.BAD, COL.GOOD })
+        local map = {}
+        local function put(k, v)
+            local old = COL[k]
+            if not near(old, v) then map[#map + 1] = { old, v } end
+            COL[k] = v
+        end
+        put("DARK", bg[2]); put("CARD_T", bg[3]); put("CARD_B", bg[4]); put("CHIP", bg[5]); put("ACCENT", acc)
+        recolor(map)
+
+        THEME.glass = GLASS[SETTINGS.cardGlass] or 0.08
+        for _, f in ipairs(THEME.cardBgs) do
+            if f.Parent then f.BackgroundTransparency = THEME.glass end
+        end
+        local d = DIMS[SETTINGS.dimLevel] or DIMS.Sedang
+        THEME.dimGrad.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, d[1]), NumberSequenceKeypoint.new(0.5, d[2]), NumberSequenceKeypoint.new(1, d[3]),
+        })
+        if clockLbl and clockLbl.Parent then clockLbl.Parent.Visible = SETTINGS.showClock ~= false end
+        refit()
+        for _, f in ipairs(THEME.refresh) do pcall(f) end
+    end
+    THEME.apply = applyLook
+
+    local function commit() applyLook(); saveSettings() end
+
+    -- kartu kiri: warna aksen + gaya latar
+    local tema = mkCard(p, 120, 316, 550, 344)
+    title(tema, "Tema Warna")
+    txt(tema, "Warna aksen", 18, 44, 200, 16, 11, COL.MUTED, FONT)
+    local swSize = 50
+    local swGap = (514 - #ACCENTS * swSize) / (#ACCENTS - 1)
+    local swatches = {}
+    for i, a in ipairs(ACCENTS) do
+        local x = 18 + (i - 1) * (swSize + swGap)
+        local sb = new("TextButton", {
+            Position = UDim2.fromOffset(x, 68), Size = UDim2.fromOffset(swSize, swSize),
+            BackgroundColor3 = hexToColor(a[2]), Text = "", AutoButtonColor = false, BorderSizePixel = 0,
+        }, tema)
+        sb:SetAttribute("NoTheme", true)
+        corner(sb, 14)
+        local st = stroke(sb, 1, 2)
+        swatches[i] = st
+        txt(tema, a[1], x - 4, 122, swSize + 8, 14, 9, COL.MUTED, FONT, Enum.TextXAlignment.Center)
+        sb.MouseButton1Click:Connect(function() SETTINGS.accent = a[2]; commit() end)
+        sb.MouseEnter:Connect(function() if string.upper(SETTINGS.accent) ~= a[2] then tween(st, 0.12, { Transparency = 0.6 }) end end)
+        sb.MouseLeave:Connect(function() if string.upper(SETTINGS.accent) ~= a[2] then tween(st, 0.12, { Transparency = 1 }) end end)
+    end
+    THEME.refresh[#THEME.refresh + 1] = function()
+        for i, a in ipairs(ACCENTS) do
+            swatches[i].Transparency = (string.upper(SETTINGS.accent) == a[2]) and 0 or 1
+        end
+    end
+
+    new("Frame", { Position = UDim2.fromOffset(18, 150), Size = UDim2.fromOffset(514, 1),
+        BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.9, BorderSizePixel = 0 }, tema)
+
+    txt(tema, "Warna kustom (hex)", 18, 164, 200, 30, 12, COL.TEXT, FONT)
+    local prev = new("Frame", { Position = UDim2.fromOffset(196, 164), Size = UDim2.fromOffset(30, 30),
+        BackgroundColor3 = COL.ACCENT, BorderSizePixel = 0 }, tema)
+    corner(prev, 9); stroke(prev, 0.7)
+    local hexBox = new("TextBox", {
+        Position = UDim2.fromOffset(300, 164), Size = UDim2.fromOffset(110, 30),
+        BackgroundColor3 = COL.CHIP, BackgroundTransparency = 0.25,
+        Text = SETTINGS.accent, PlaceholderText = "#7DD3C8", ClearTextOnFocus = false,
+        TextColor3 = COL.TEXT, Font = FONT_B, TextSize = 11, BorderSizePixel = 0,
+    }, tema)
+    corner(hexBox, 10); stroke(hexBox, 0.9)
+    local applyHex = btn(tema, "Terapkan", 418, 164, 114, 30, { size = 11, color = COL.ACCENT })
+    local function tryHex()
+        local c = hexToColor(hexBox.Text)
+        if not c then say("Kode warna tidak valid, contoh: #7DD3C8", COL.BAD) return end
+        SETTINGS.accent = colorToHex(c)
+        commit()
+    end
+    applyHex.MouseButton1Click:Connect(tryHex)
+    hexBox.FocusLost:Connect(function(enter) if enter then tryHex() end end)
+    THEME.refresh[#THEME.refresh + 1] = function()
+        hexBox.Text = SETTINGS.accent
+        prev.BackgroundColor3 = COL.ACCENT
+    end
+
+    txt(tema, "Gaya latar (pratinjau halaman Home)", 18, 212, 400, 16, 11, COL.MUTED, FONT)
+    local thumbW = (514 - (#BGS - 1) * 8) / #BGS
+    local k = thumbW / 1280
+    local thumbH = math.floor(688 * k + 0.5)
+    local thumbStrokes, thumbNames, thumbAccents = {}, {}, {}
+    local function mini(par, x, y, w, h, st, withGrad)
+        local f = new("Frame", {
+            Position = UDim2.fromOffset(math.floor(x * k + 0.5), math.floor(y * k + 0.5)),
+            Size = UDim2.fromOffset(math.max(math.floor(w * k + 0.5), 2), math.max(math.floor(h * k + 0.5), 2)),
+            BackgroundColor3 = withGrad and Color3.new(1, 1, 1) or st[3], BorderSizePixel = 0,
+        }, par)
+        corner(f, 3)
+        if withGrad then new("UIGradient", { Color = ColorSequence.new(st[3], st[4]), Rotation = 90 }, f) end
+        return f
+    end
+    for i, st in ipairs(BGS) do
+        local x = 18 + (i - 1) * (thumbW + 8)
+        local tb = new("TextButton", {
+            Position = UDim2.fromOffset(x, 234), Size = UDim2.fromOffset(thumbW, thumbH),
+            BackgroundColor3 = st[2], Text = "", AutoButtonColor = false, BorderSizePixel = 0,
+        }, tema)
+        tb:SetAttribute("NoTheme", true)
+        corner(tb, 8)
+        -- sidebar, header, lalu kartu-kartu Home dalam skala kecil
+        mini(tb, 32, 100, 72, 560, st, false)
+        local hd = mini(tb, 120, 24, 300, 30, st, false); hd.BackgroundColor3 = COL.TEXT; hd.BackgroundTransparency = 0.35
+        mini(tb, 120, 100, 440, 140, st, true)
+        local fpsC = mini(tb, 576, 100, 200, 140, st, true)
+        mini(tb, 792, 100, 448, 140, st, true)
+        mini(tb, 120, 256, 440, 210, st, true)
+        mini(tb, 576, 256, 340, 210, st, true)
+        mini(tb, 932, 256, 308, 210, st, true)
+        mini(tb, 120, 482, 360, 178, st, true)
+        mini(tb, 496, 482, 744, 178, st, true)
+        -- titik aksen mengikuti warna aksen yang sedang dipilih
+        local dot = mini(tb, 592, 120, 60, 30, st, false)
+        local dot2 = mini(tb, 44, 120, 48, 48, st, false)
+        thumbAccents[#thumbAccents + 1] = dot
+        thumbAccents[#thumbAccents + 1] = dot2
+        local ts = stroke(tb, 0.8, 2)
+        thumbStrokes[i] = ts
+        thumbNames[i] = txt(tema, st[1], x - 4, 234 + thumbH + 4, thumbW + 8, 14, 10, COL.MUTED, FONT_B, Enum.TextXAlignment.Center)
+        tb.MouseButton1Click:Connect(function() SETTINGS.bgStyle = st[1]; commit() end)
+    end
+    THEME.refresh[#THEME.refresh + 1] = function()
+        for i, st in ipairs(BGS) do
+            local on = (SETTINGS.bgStyle == st[1])
+            thumbStrokes[i].Color = on and COL.ACCENT or Color3.new(1, 1, 1)
+            thumbStrokes[i].Transparency = on and 0 or 0.8
+            thumbNames[i].TextColor3 = on and COL.ACCENT or COL.MUTED
+        end
+        for _, d in ipairs(thumbAccents) do d.BackgroundColor3 = COL.ACCENT end
+    end
+    txt(tema, "Pilihan tema tersimpan otomatis dan dipakai lagi saat launcher dibuka.", 18, 322, 514, 16, 10, COL.MUTED, FONT)
+
+    -- kartu kanan: tampilan
+    local tamp = mkCard(p, 690, 316, 550, 344)
+    title(tamp, "Tampilan")
+    local function segmented(y, label, options, get, set)
+        txt(tamp, label, 18, y, 200, 30, 12, COL.TEXT, FONT)
+        local n, bw, gap = #options, 62, 6
+        local x0 = 550 - 18 - (n * bw + (n - 1) * gap)
+        local bs = {}
+        local function paint()
+            for i, o in ipairs(options) do
+                local on = (get() == o[1])
+                bs[i].BackgroundColor3 = on and COL.ACCENT or COL.CHIP
+                bs[i].TextColor3 = on and COL.DARK or COL.MUTED
+            end
+        end
+        for i, o in ipairs(options) do
+            bs[i] = btn(tamp, o[2], x0 + (i - 1) * (bw + gap), y, bw, 30, { size = 11, color = COL.MUTED })
+            bs[i].MouseButton1Click:Connect(function() set(o[1]); commit() end)
+        end
+        THEME.refresh[#THEME.refresh + 1] = paint
+    end
+    segmented(52, "Transparansi kartu",
+        { { "Solid", "Solid" }, { "Normal", "Normal" }, { "Kaca", "Kaca" } },
+        function() return SETTINGS.cardGlass end, function(v) SETTINGS.cardGlass = v end)
+    segmented(98, "Ukuran launcher",
+        { { 0.7, "70%" }, { 0.8, "80%" }, { 0.9, "90%" }, { 1, "100%" } },
+        function() return tonumber(SETTINGS.uiScale) or 1 end, function(v) SETTINGS.uiScale = v end)
+    segmented(144, "Redupkan latar game",
+        { { "Mati", "Mati" }, { "Ringan", "Ringan" }, { "Sedang", "Sedang" }, { "Gelap", "Gelap" } },
+        function() return SETTINGS.dimLevel end, function(v) SETTINGS.dimLevel = v end)
+    mkToggle(tamp, 190, "Tampilkan jam", function() return SETTINGS.showClock ~= false end, function(v)
+        SETTINGS.showClock = v
+        applyLook()
+    end)
+
+    new("Frame", { Position = UDim2.fromOffset(18, 240), Size = UDim2.fromOffset(514, 1),
+        BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.9, BorderSizePixel = 0 }, tamp)
+    local resetLook = btn(tamp, "Reset tampilan ke bawaan", 18, 256, 514, 38, { size = 11 })
+    resetLook.MouseButton1Click:Connect(function()
+        SETTINGS.accent, SETTINGS.bgStyle, SETTINGS.cardGlass = "#7DD3C8", "Bawaan", "Normal"
+        SETTINGS.uiScale, SETTINGS.dimLevel, SETTINGS.showClock = 1, "Sedang", true
+        commit()
+        say("Tampilan dikembalikan ke bawaan.", COL.WHITE)
+    end)
+    txt(tamp, "Ukuran launcher hanya memperkecil, supaya tidak melebihi layar.", 18, 304, 514, 16, 10, COL.MUTED, FONT)
+end
+
+-- ---------- Tab & widgets ----------
+
+setTab = function(name)
+    if activeTab == name then return end
+    for n, p in pairs(pages) do
+        if n ~= name then
+            p.token = p.token + 1
+            p.frame.Visible = false
+        end
+    end
+    activeTab = name
+    for n, b in pairs(dockBtns) do
+        b.TextColor3 = (n == name) and COL.ACCENT or COL.MUTED
+        if n == name then
+            tween(hl, 0.3, { Position = b.Position }, Enum.EasingStyle.Quint)
+        end
+    end
+    currentPage = pages[name]
+    if isOpen then playIn(currentPage) end
+end
+
+-- ---------- Login & transisi ----------
+
 local function tryLogin(k, save)
     currentKey = (k or ""):gsub("%s", "")
     if currentKey == "" then say("Key kosong", COL.BAD) return end
-    say("Mengecek akses...")
+    say("Mengecek akses...", COL.MUTED, true)
     local ok, res = call("/auth")
     if ok and res == "OK" then
-        if save and writefile then pcall(writefile, KEYFILE, currentKey) end
-        showMenu()
+        if save and SETTINGS.rememberKey and writefile then pcall(writefile, KEYFILE, currentKey) end
+        showDash()
         return
     end
     if not ok then
@@ -261,45 +1446,194 @@ local function tryLogin(k, save)
         return
     end
     local code = tostring(res):match("^ERR:(%w+)")
-    -- key tersimpan yang sudah mati/kadaluarsa dihapus; kalau cuma IPLOCK dibiarkan
     if not save and (code == "NOKEY" or code == "EXPIRED") and delfile then pcall(delfile, KEYFILE) end
     say(errMsg(code), COL.BAD)
 end
-enter.MouseButton1Click:Connect(function() tryLogin(keyBox.Text, true) end)
-keyBox.FocusLost:Connect(function(enterPressed)
-    if enterPressed then tryLogin(keyBox.Text, true) end
+loginPage.enter.MouseButton1Click:Connect(function() tryLogin(loginPage.keyBox.Text, true) end)
+loginPage.keyBox.FocusLost:Connect(function(enterPressed)
+    if enterPressed then tryLogin(loginPage.keyBox.Text, true) end
 end)
 
-local busy = false
-for i, s in ipairs(SCRIPTS) do
-    local b = mkButton(s.name, menu, UDim2.new(1, -28, 0, 38), UDim2.fromOffset(14, 14 + (i - 1) * 46), COL.ACTIVE, COL.TEXT)
-    b.TextSize = 13
-    b.MouseButton1Click:Connect(function()
-        if busy then return end
-        busy = true
-        say("Loading " .. s.name .. "...")
-        local ok, src = call("/s", "&s=" .. s.id)
-        if not ok then
-            say("Tidak bisa terhubung ke server.", COL.BAD)
-        elseif tostring(src):sub(1, 4) == "ERR:" then
-            say(errMsg(tostring(src):match("^ERR:(%w+)")), COL.BAD)
-        else
-            local fn, lerr = loadstring(src)
-            if fn then
-                gui:Destroy()
-                task.spawn(fn)
-                return
-            end
-            say("Gagal: " .. tostring(lerr):sub(1, 40), COL.BAD)
-        end
-        busy = false
+showDash = function()
+    loggedIn = true
+    keyMask.Text = "Key: " .. currentKey:sub(1, 4) .. string.rep("*", 6)
+    say("Login sebagai " .. lp.Name, COL.GOOD)
+    playOut(loginPage)
+    task.delay(SETTINGS.animations and 0.24 or 0, function()
+        if not loggedIn then return end
+        loginPage.frame.Visible = false
+        dashFrame.Visible = true
+        toast.Position = UDim2.fromOffset(680, 626)
+        chrome.GroupTransparency = SETTINGS.animations and 1 or 0
+        if isOpen then tween(chrome, 0.4, { GroupTransparency = 0 }) end
+        rail.Position = UDim2.fromOffset(-20, 100)
+        tween(rail, 0.5, { Position = UDim2.fromOffset(32, 100) }, Enum.EasingStyle.Back)
+        activeTab = nil
+        setTab("Home")
     end)
 end
+
+showLogin = function(animated)
+    local wasDash = loggedIn
+    loggedIn = false
+    local function go()
+        if loggedIn then return end
+        dashFrame.Visible = false
+        for _, p in pairs(pages) do p.frame.Visible = false end
+        activeTab = nil
+        loginPage.frame.Visible = true
+        currentPage = loginPage
+        toast.Position = UDim2.fromOffset(640, 506)
+        if isOpen then playIn(loginPage) end
+    end
+    if animated and wasDash then
+        playOut(currentPage)
+        tween(chrome, 0.2, { GroupTransparency = 1 })
+        task.delay(SETTINGS.animations and 0.26 or 0, go)
+    else
+        go()
+    end
+end
+
+-- ---------- Minimize / buka kembali ----------
+
+local pillBtn = new("TextButton", {
+    Name = "KabutPill",
+    Size = UDim2.fromOffset(52, 52),
+    AnchorPoint = Vector2.new(1, 1),
+    Position = UDim2.new(1, -20, 1, -20),
+    BackgroundColor3 = Color3.fromRGB(12, 15, 16),
+    Text = "K",
+    TextColor3 = COL.ACCENT,
+    Font = FONT_H,
+    TextSize = 18,
+    AutoButtonColor = false,
+    Visible = false,
+    Active = true,
+}, gui)
+corner(pillBtn, 14)
+stroke(pillBtn, 0.5)
+local pillScale = new("UIScale", {}, pillBtn)
+
+do -- geser pil, klik tidak dihitung kalau habis digeser
+    local dragging, start, startPos, dragged = false, nil, nil, false
+    track(pillBtn.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging, start, startPos, dragged = true, i.Position, pillBtn.Position, false
+        end
+    end))
+    track(UIS.InputChanged:Connect(function(i)
+        if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+            local d = i.Position - start
+            if d.Magnitude > 5 then dragged = true end
+            if dragged then
+                pillBtn.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+            end
+        end
+    end))
+    track(UIS.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end))
+    pillBtn.MouseButton1Click:Connect(function()
+        if dragged then dragged = false return end
+        setOpen(true)
+    end)
+end
+
+setOpen = function(v)
+    isOpen = v
+    if v then
+        pillBtn.Visible = false
+        ui.Visible = true
+        dim.BackgroundTransparency = 1
+        tween(dim, 0.25, { BackgroundTransparency = 0 })
+        if loggedIn then
+            tween(chrome, 0.3, { GroupTransparency = 0 })
+        end
+        if currentPage then playIn(currentPage) end
+    else
+        tween(dim, 0.2, { BackgroundTransparency = 1 })
+        tween(chrome, 0.2, { GroupTransparency = 1 })
+        playOut(currentPage)
+        pillBtn.Visible = true
+        pillScale.Scale = 0.6
+        tween(pillScale, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+        task.delay(SETTINGS.animations and 0.26 or 0, function()
+            if not isOpen then ui.Visible = false end
+        end)
+    end
+end
+miniBtn.MouseButton1Click:Connect(function() setOpen(false) end)
+
+track(UIS.InputBegan:Connect(function(input, gameProcessed)
+    if listeningForKeybind then
+        if input.UserInputType == Enum.UserInputType.Keyboard then
+            listeningForKeybind = false
+            SETTINGS.toggleKey = input.KeyCode.Name
+            keyBtn.Text = SETTINGS.toggleKey
+            saveSettings()
+        end
+        return
+    end
+    if gameProcessed then return end
+    if input.KeyCode == toggleKeycode() then setOpen(not isOpen) end
+end))
+
+-- ---------- Data live ----------
+
+local function getPing()
+    local ok, v = pcall(function() return Stats.Network.ServerStatsItem["Data Ping"]:GetValue() end)
+    if ok and v then return math.floor(v) end
+    local ok2, p = pcall(function() return lp:GetNetworkPing() end)
+    if ok2 and p then return math.floor(p * 2000) end
+    return 0
+end
+local function fmtUptime(s)
+    s = math.floor(s)
+    if s < 60 then return s .. "s" end
+    if s < 3600 then return math.floor(s / 60) .. "m" end
+    return math.floor(s / 3600) .. "j " .. math.floor((s % 3600) / 60) .. "m"
+end
+
+local frames, lastT = 0, os.clock()
+track(RunService.RenderStepped:Connect(function() frames = frames + 1 end))
+task.spawn(function()
+    while gui.Parent do
+        task.wait(0.5)
+        local now = os.clock()
+        local fps = math.floor(frames / math.max(now - lastT, 0.001) + 0.5)
+        frames, lastT = 0, now
+        fpsNum.Text = tostring(fps)
+        pingLbl.Text = getPing() .. "ms"
+        playersLbl.Text = #Players:GetPlayers() .. "/" .. Players.MaxPlayers
+        uptimeLbl.Text = fmtUptime(workspace.DistributedGameTime)
+        if updateInfo then pcall(updateInfo) end
+    end
+end)
+task.spawn(function()
+    while gui.Parent do
+        clockLbl.Text = "<b>" .. os.date("%H:%M") .. '</b>  <font color="rgb(150,150,158)">' .. os.date("%a %d") .. "</font>"
+        task.wait(1)
+    end
+end)
+
+-- ---------- Buka pertama kali ----------
+
+if THEME.apply then pcall(THEME.apply) end
+dim.BackgroundTransparency = 1
+tween(dim, 0.3, { BackgroundTransparency = 0 })
+showLogin(false)
 
 -- auto login kalau key sudah pernah disimpan
 if isfile and readfile then
     local okf, saved = pcall(function() return isfile(KEYFILE) and readfile(KEYFILE) or nil end)
-    if okf and saved and saved ~= "" then tryLogin(saved, false) else say("Masukkan key untuk lanjut") end
+    if okf and saved and saved ~= "" then
+        tryLogin(saved, false)
+    else
+        say("Masukkan key untuk lanjut")
+    end
 else
     say("Masukkan key untuk lanjut")
 end
