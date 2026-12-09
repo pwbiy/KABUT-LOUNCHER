@@ -1,15 +1,19 @@
+-- KABUT LAUNCHER v6 : 1 key = 1 IP, banyak akun. Script diambil dari server.
+-- Baru di v6: dashboard layar penuh (sidebar kiri, grid kartu, header sapaan),
+-- data live (FPS, ping, server, teman), animasi masuk berurutan, tetap bisa diminimize.
 local SERVER = "https://kabut-key.pawbiiy.workers.dev/admin" -- alamat Worker (tanpa garis miring di akhir)
 local KEYFILE = "kabut_key.txt"
 local SETTINGS_FILE = "kabut_settings.txt"
 
 -- id = diambil dari server Worker kamu (/s?s=id). url = diambil langsung dari link publik.
--- Pastikan id "kabutcam" dan "emote" sama dengan yang terdaftar di Worker.
+-- Pastikan semua id (kabut, evabut, kabutcam, emote, iy) sama dengan SCRIPT_FILES di Worker.
+-- owner (opsional) = nama owner yang tampil di kartu Info Script; kalau kosong dipakai daftar OWNERS.
 local SCRIPTS = {
     { name = "KABUT HUB",      id = "kabut" },
     { name = "EVABUT",         id = "evabut" },
     { name = "KABUT CAM",      id = "kabutcam" },
     { name = "EMOTE",          id = "emote" },
-    { name = "INFINITE YIELD", url = "https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source", note = "Dari GitHub (EdgeIY)" },
+    { name = "INFINITE YIELD", id = "iy", owner = "EdgeIY", note = "Diambil dari server (asli: EdgeIY)" },
 }
 
 local DISCORD_LINK = "https://discord.gg/kabut"
@@ -1090,7 +1094,7 @@ do
     for i, sc in ipairs(SCRIPTS) do
         if i <= 6 then
             infoCard(i, sc.name:sub(1, 1), sc.name,
-                "Owner: " .. (sc.id and table.concat(OWNERS, " & ") or "EdgeIY") .. (sc.name == "EMOTE" and "  ·  asli: 7yd7" or ""),
+                "Owner: " .. (sc.owner or (sc.id and table.concat(OWNERS, " & ") or "EdgeIY")) .. (sc.name == "EMOTE" and "  ·  asli: 7yd7" or ""),
                 INFO[sc.name] or (sc.id and "Script dari server WARKOP KABUT." or (sc.note or "Script publik.")))
         end
     end
