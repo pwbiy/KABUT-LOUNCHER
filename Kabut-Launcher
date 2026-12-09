@@ -1,0 +1,218 @@
+-- KABUT LAUNCHER v3 : 1 key = 1 IP, banyak akun. Script diambil dari server
+local SERVER = "https://kabut-auth.NAMAKAMU.workers.dev" -- ganti dengan URL Worker kamu
+local KEYFILE = "kabut_key.txt"
+
+local SCRIPTS = {
+    { name = "KABUT HUB", id = "kabut" },
+    { name = "EVABUT",    id = "evabut" },
+}
+
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
+local lp = Players.LocalPlayer
+local parent = (gethui and gethui()) or lp:WaitForChild("PlayerGui")
+
+local old = parent:FindFirstChild("KabutLauncher")
+if old then old:Destroy() end
+
+local COL = {
+    BG = Color3.fromRGB(12, 12, 12), HEAD = Color3.fromRGB(22, 22, 22),
+    ROW = Color3.fromRGB(32, 32, 32), HOVER = Color3.fromRGB(72, 72, 72),
+    TEXT = Color3.fromRGB(235, 235, 235), MUTED = Color3.fromRGB(130, 130, 130),
+    BAD = Color3.fromRGB(235, 100, 100), GOOD = Color3.fromRGB(150, 210, 160),
+}
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "KabutLauncher"
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 998
+gui.Parent = parent
+
+local function round(o, r) Instance.new("UICorner", o).CornerRadius = UDim.new(0, r or 6) end
+
+local card = Instance.new("Frame")
+card.Size = UDim2.fromOffset(300, 200)
+card.AnchorPoint = Vector2.new(0.5, 0.5)
+card.Position = UDim2.fromScale(0.5, 0.5)
+card.BackgroundColor3 = COL.BG
+card.BorderSizePixel = 0
+card.Active = true
+card.Parent = gui
+round(card, 8)
+
+local head = Instance.new("Frame")
+head.Size = UDim2.new(1, 0, 0, 40)
+head.BackgroundColor3 = COL.HEAD
+head.BorderSizePixel = 0
+head.Parent = card
+round(head, 8)
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -50, 1, 0)
+title.Position = UDim2.fromOffset(14, 0)
+title.BackgroundTransparency = 1
+title.Text = "KABUT LAUNCHER"
+title.TextColor3 = COL.TEXT
+title.Font = Enum.Font.GothamBold
+title.TextSize = 14
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = head
+
+local function mkButton(text, parentObj, size, pos, bold)
+    local b = Instance.new("TextButton")
+    b.Size, b.Position = size, pos
+    b.BackgroundColor3 = COL.ROW
+    b.Text = text
+    b.TextColor3 = COL.TEXT
+    b.Font = bold and Enum.Font.GothamBold or Enum.Font.Gotham
+    b.TextSize = 13
+    b.AutoButtonColor = false
+    b.Parent = parentObj
+    round(b, 6)
+    b.MouseEnter:Connect(function() b.BackgroundColor3 = COL.HOVER end)
+    b.MouseLeave:Connect(function() b.BackgroundColor3 = COL.ROW end)
+    return b
+end
+
+local close = mkButton("X", head, UDim2.fromOffset(28, 28), UDim2.new(1, -34, 0, 6), true)
+close.TextSize = 12
+close.MouseButton1Click:Connect(function() gui:Destroy() end)
+
+do -- drag
+    local dragging, start, startPos
+    head.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging, start, startPos = true, i.Position, card.Position
+        end
+    end)
+    UIS.InputChanged:Connect(function(i)
+        if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+            local d = i.Position - start
+            card.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+        end
+    end)
+    UIS.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+end
+
+local status = Instance.new("TextLabel")
+status.Size = UDim2.new(1, -28, 0, 30)
+status.Position = UDim2.new(0, 14, 1, -36)
+status.BackgroundTransparency = 1
+status.TextColor3 = COL.MUTED
+status.Font = Enum.Font.Gotham
+status.TextSize = 11
+status.TextWrapped = true
+status.Parent = card
+local function say(t, c) status.Text = t; status.TextColor3 = c or COL.MUTED end
+
+local currentKey = ""
+local function call(path, extra)
+    local q = "?u=" .. lp.Name .. "&k=" .. HttpService:UrlEncode(currentKey) .. (extra or "")
+    return pcall(function() return game:HttpGet(SERVER .. path .. q) end)
+end
+
+local login = Instance.new("Frame")
+login.Size = UDim2.new(1, 0, 1, -40)
+login.Position = UDim2.fromOffset(0, 40)
+login.BackgroundTransparency = 1
+login.Parent = card
+
+local menu = Instance.new("Frame")
+menu.Size = login.Size
+menu.Position = login.Position
+menu.BackgroundTransparency = 1
+menu.Visible = false
+menu.Parent = card
+
+local keyBox = Instance.new("TextBox")
+keyBox.Size = UDim2.new(1, -28, 0, 32)
+keyBox.Position = UDim2.fromOffset(14, 14)
+keyBox.BackgroundColor3 = COL.ROW
+keyBox.PlaceholderText = "Masukkan key kamu"
+keyBox.Text = ""
+keyBox.TextColor3 = COL.TEXT
+keyBox.PlaceholderColor3 = COL.MUTED
+keyBox.Font = Enum.Font.Gotham
+keyBox.TextSize = 13
+keyBox.ClearTextOnFocus = false
+keyBox.Parent = login
+round(keyBox, 6)
+
+local enter = mkButton("MASUK", login, UDim2.new(1, -28, 0, 34), UDim2.fromOffset(14, 56), true)
+
+local function showMenu()
+    login.Visible = false
+    menu.Visible = true
+    say("Login sebagai " .. lp.Name, COL.GOOD)
+end
+
+local ERRTEXT = {
+    NOKEY = "Key tidak ditemukan / sudah dicabut.",
+    EXPIRED = "Key sudah kadaluarsa. Hubungi admin.",
+    IPLOCK = "Key terkunci ke IP lain. Hubungi admin untuk reset IP.",
+    BADUSER = "Username Roblox tidak valid.",
+    NOIP = "Server tidak bisa membaca IP kamu.",
+    UPSTREAM = "Server script sedang bermasalah, coba lagi.",
+}
+local function errMsg(code)
+    return ERRTEXT[code] or ("Ditolak server (" .. tostring(code) .. ")")
+end
+
+local function tryLogin(k, save)
+    currentKey = (k or ""):gsub("%s", "")
+    if currentKey == "" then say("Key kosong", COL.BAD) return end
+    say("Mengecek akses...")
+    local ok, res = call("/auth")
+    if ok and res == "OK" then
+        if save and writefile then pcall(writefile, KEYFILE, currentKey) end
+        showMenu()
+        return
+    end
+    if not ok then
+        say("Tidak bisa terhubung ke server.", COL.BAD)
+        return
+    end
+    local code = tostring(res):match("^ERR:(%w+)")
+    -- key tersimpan yang sudah mati/kadaluarsa dihapus; kalau cuma IPLOCK dibiarkan
+    if not save and (code == "NOKEY" or code == "EXPIRED") and delfile then pcall(delfile, KEYFILE) end
+    say(errMsg(code), COL.BAD)
+end
+enter.MouseButton1Click:Connect(function() tryLogin(keyBox.Text, true) end)
+
+local busy = false
+for i, s in ipairs(SCRIPTS) do
+    local b = mkButton(s.name, menu, UDim2.new(1, -28, 0, 38), UDim2.fromOffset(14, 10 + (i - 1) * 46), true)
+    b.MouseButton1Click:Connect(function()
+        if busy then return end
+        busy = true
+        say("Loading " .. s.name .. "...")
+        local ok, src = call("/s", "&s=" .. s.id)
+        if not ok then
+            say("Tidak bisa terhubung ke server.", COL.BAD)
+        elseif tostring(src):sub(1, 4) == "ERR:" then
+            say(errMsg(tostring(src):match("^ERR:(%w+)")), COL.BAD)
+        else
+            local fn, lerr = loadstring(src)
+            if fn then
+                gui:Destroy()
+                task.spawn(fn)
+                return
+            end
+            say("Gagal: " .. tostring(lerr):sub(1, 40), COL.BAD)
+        end
+        busy = false
+    end)
+end
+
+-- auto login kalau key sudah pernah disimpan
+if isfile and readfile then
+    local okf, saved = pcall(function() return isfile(KEYFILE) and readfile(KEYFILE) or nil end)
+    if okf and saved and saved ~= "" then tryLogin(saved, false) else say("Masukkan key untuk lanjut") end
+else
+    say("Masukkan key untuk lanjut")
+end
