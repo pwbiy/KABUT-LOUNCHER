@@ -2697,7 +2697,8 @@ do -- geser pil, klik tidak dihitung kalau habis digeser
     end)
 end
 
-setOpen = function(v)
+-- noPill = true: sembunyi total (lewat keybind), tombol K tidak ditampilkan
+setOpen = function(v, noPill)
     isOpen = v
     if v then
         pillBtn.Visible = false
@@ -2712,9 +2713,11 @@ setOpen = function(v)
         tween(dim, 0.2, { BackgroundTransparency = 1 })
         tween(chrome, 0.2, { GroupTransparency = 1 })
         playOut(currentPage)
-        pillBtn.Visible = true
-        pillScale.Scale = 0.6
-        tween(pillScale, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+        pillBtn.Visible = not noPill
+        if not noPill then
+            pillScale.Scale = 0.6
+            tween(pillScale, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+        end
         task.delay(SETTINGS.animations and 0.26 or 0, function()
             if not isOpen then ui.Visible = false end
         end)
@@ -2733,7 +2736,7 @@ track(UIS.InputBegan:Connect(function(input, gameProcessed)
         return
     end
     if gameProcessed then return end
-    if input.KeyCode == toggleKeycode() then setOpen(not isOpen) end
+    if input.KeyCode == toggleKeycode() then setOpen(not isOpen, isOpen) end
 end))
 
 -- ---------- Data live ----------
