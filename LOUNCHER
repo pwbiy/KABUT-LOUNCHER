@@ -1959,11 +1959,25 @@ do -- ===== halaman Commands =====
         local c = workspace.CurrentCamera; if c then c.FieldOfView = v end
     end, 1, 120)
 
-    local engBtn = btn(sc, "MATIKAN SEMUA", 744 - 18 - 150, 17, 150, 38, { size = 11 })
+    -- tombol menyala terus (aksen), berkedip dua kali saat diklik
+    local engBtn = btn(sc, "MATIKAN SEMUA", 744 - 18 - 150, 17, 150, 38, { size = 11, bg = COL.ACCENT, trans = 0.82, color = COL.ACCENT })
+    local engLit = stroke(engBtn, 0.3, 1.5, COL.ACCENT)
     engBtn.MouseButton1Click:Connect(function()
         ENG.stopAll()
         repaintSwitches()
         say("Semua fitur command dimatikan.", COL.MUTED)
+        task.spawn(function()
+            for _ = 1, 2 do
+                engBtn.BackgroundTransparency = 0
+                engBtn.TextColor3 = COL.DARK
+                engLit.Transparency = 0
+                task.wait(0.09)
+                engBtn.BackgroundTransparency = 0.82
+                engBtn.TextColor3 = COL.ACCENT
+                engLit.Transparency = 0.3
+                task.wait(0.09)
+            end
+        end)
     end)
 
     -- kanan bawah: daftar command
