@@ -7,7 +7,6 @@ local SETTINGS_FILE = "kabut_settings.txt"
 
 -- id = diambil dari server Worker kamu (/s?s=id). url = diambil langsung dari link publik.
 -- Pastikan semua id (kabut, evabut, kabutcam, emote, admin) sama dengan SCRIPT_FILES di Worker.
--- Id admin dipakai tab Commands dan Players (lihat ADMIN di bawah daftar ini).
 -- owner (opsional) = nama owner yang tampil di kartu Info Script; kalau kosong dipakai daftar OWNERS.
 -- stop (opsional) = nama fungsi pembersih global (getgenv) yang dibuat script itu sendiri.
 -- Tombol MATIKAN memanggilnya, jadi koneksi, loop, dan efek script ikut dibersihkan oleh script-nya.
@@ -17,8 +16,7 @@ local SCRIPTS = {
     { name = "KABUT CAM",      id = "kabutcam", stop = { "KabutCamCleanup" } },
     { name = "EMOTE",          id = "emote", credit = "7yd7", stop = { "KabutEmoteCleanup" } },
 }
--- ADMIN COMMAND tidak ada di daftar Scripts: mesinnya dipakai tab Commands dan Players (mode tanpa UI).
-local ADMIN = { name = "ADMIN COMMAND", id = "admin", credit = "EdgeIY", stop = { "KabutAdminCleanup" } }
+-- Commands dan Players adalah fitur bawaan launcher (tidak memuat script dari repo).
 
 local DISCORD_LINK = "https://discord.gg/kabut"
 
@@ -1196,9 +1194,8 @@ do
     end
 end
 
--- ---------- Commands & Players (mesin ADMIN COMMAND tanpa UI sendiri) ----------
--- Tab Commands dan Players memakai jembatan getgenv().KabutAdmin dari ADMIN COMMAND.
--- Mesin dimuat otomatis saat salah satu tab dibuka pertama kali (mode tanpa UI), dan bisa dimatikan dari kartu atas.
+-- ---------- Commands & Players (mesin command bawaan launcher) ----------
+-- Semua command dijalankan langsung oleh launcher ini. Tidak ada script lain yang dimuat dari repo.
 
 local TILEC = {
     blue = Color3.fromRGB(78, 156, 255), green = Color3.fromRGB(64, 205, 150), purple = Color3.fromRGB(150, 110, 255),
@@ -1206,66 +1203,520 @@ local TILEC = {
 }
 local CATCOLOR = { Karakter = TILEC.purple, Gerak = TILEC.green, Pemain = TILEC.blue, Dunia = TILEC.orange, Lainnya = TILEC.gray }
 
-local function adminBridge()
-    local env = (getgenv and getgenv()) or _G
-    return env.KabutAdmin
+local ENG = (function()
+    local E = { entries = {}, byName = {}, on = {}, stoppers = {}, viewing = nil }
+    local Lighting = game:GetService("Lighting")
+
+    local function cam() return workspace.CurrentCamera end
+    local function root()
+        local c = lp.Character
+        return c and c:FindFirstChild("HumanoidRootPart")
+    end
+    local function hum()
+        local c = lp.Character
+        return c and c:FindFirstChildOfClass("Humanoid")
+    end
+    local function num(v, d) return tonumber(v) or d end
+
+    function E.findPlayer(q)
+        q = tostring(q or ""):lower()
+        if q == "" then return nil end
+        local pre, sub
+        for _, p in ipairs(Players:GetPlayers()) do
+            local n, d = p.Name:lower(), p.DisplayName:lower()
+            if n == q or d == q then return p end
+            if not pre and (n:sub(1, #q) == q or d:sub(1, #q) == q) then pre = p end
+            if not sub and (n:find(q, 1, true) or d:find(q, 1, true)) then sub = p end
+        end
+        return pre or sub
+    end
+    local function needPlayer(args)
+        if not args[1] then error("sebutkan nama pemain", 0) end
+        local p = E.findPlayer(args[1])
+        if not p then error("pemain '" .. args[1] .. "' tidak ditemukan", 0) end
+        return p
+    end
+
+    -- ---------- pendaftaran command ----------
+    local function reg(name, cat, desc, fn, o)
+        o = o or {}
+        local e = {
+            cmd = name, cat = cat, fn = fn, off = o.off, hasArgs = o.args ~= nil,
+            desc = desc .. (o.args and ("  ·  " .. o.args) or ""),
+        }
+        e.lname = name:lower()
+        e.ldesc = e.desc:lower()
+        E.entries[#E.entries + 1] = e
+        E.byName[e.lname] = e
+        for _, a in ipairs(o.alias or {}) do E.byName[a:lower()] = e end
+    end
+    local function regHidden(name, fn)
+        E.byName[name:lower()] = { cmd = name, fn = fn, hidden = true }
+    end
+    local function feature(onName, offName, cat, desc, argHint, start, stop, alias)
+        local active = false
+        local function turnOff()
+            if not active then
+                E.on[onName] = false
+                return
+            end
+            active = false
+            E.on[onName] = false
+            pcall(stop)
+        end
+        reg(onName, cat, desc, function(args)
+            if active then pcall(stop) end
+            active = true
+            E.on[onName] = true
+            local ok, err = pcall(start, args)
+            if not ok then
+                active = false
+                E.on[onName] = false
+                pcall(stop)
+                error(err, 0)
+            end
+        end, { off = offName, args = argHint, alias = alias })
+        regHidden(offName, turnOff)
+        E.stoppers[#E.stoppers + 1] = turnOff
+    end
+
+    function E.run(str)
+        local parts = {}
+        for w in tostring(str or ""):gmatch("%S+") do parts[#parts + 1] = w end
+        local name = parts[1]
+        if not name then return false, "command kosong" end
+        local e = E.byName[name:lower()]
+        if not e then return false, "command '" .. name .. "' tidak ada" end
+        table.remove(parts, 1)
+        local ok, err = pcall(e.fn, parts)
+        if not ok then
+            return false, (tostring(err):gsub("^.-:%d+:%s*", ""))
+        end
+        return true
+    end
+    function E.stopAll()
+        for _, f in ipairs(E.stoppers) do pcall(f) end
+    end
+
+    -- ---------- input gerak (keyboard atau joystick) ----------
+    local controls
+    task.spawn(function()
+        pcall(function()
+            local ps = lp:WaitForChild("PlayerScripts", 10)
+            local pm = ps and ps:WaitForChild("PlayerModule", 10)
+            if pm then controls = require(pm):GetControls() end
+        end)
+    end)
+    local function moveVec()
+        if controls then
+            local ok, v = pcall(function() return controls:GetMoveVector() end)
+            if ok and typeof(v) == "Vector3" then return v end
+        end
+        local x = (UIS:IsKeyDown(Enum.KeyCode.D) and 1 or 0) - (UIS:IsKeyDown(Enum.KeyCode.A) and 1 or 0)
+        local z = (UIS:IsKeyDown(Enum.KeyCode.S) and 1 or 0) - (UIS:IsKeyDown(Enum.KeyCode.W) and 1 or 0)
+        return Vector3.new(x, 0, z)
+    end
+    local function upDown()
+        local u = 0
+        if UIS:IsKeyDown(Enum.KeyCode.Space) or UIS:IsKeyDown(Enum.KeyCode.E) then u = u + 1 end
+        if UIS:IsKeyDown(Enum.KeyCode.LeftControl) or UIS:IsKeyDown(Enum.KeyCode.Q) then u = u - 1 end
+        return u
+    end
+
+    -- ================= KARAKTER =================
+    reg("speed", "Karakter", "Atur kecepatan jalan", function(a)
+        local h = hum(); if not h then error("karakter belum siap", 0) end
+        h.WalkSpeed = num(a[1], 16)
+    end, { args = "[angka]", alias = { "ws", "walkspeed" } })
+    reg("jumppower", "Karakter", "Atur tinggi lompat", function(a)
+        local h = hum(); if not h then error("karakter belum siap", 0) end
+        h.UseJumpPower = true
+        h.JumpPower = num(a[1], 50)
+    end, { args = "[angka]", alias = { "jp" } })
+    reg("hipheight", "Karakter", "Atur tinggi badan dari tanah", function(a)
+        local h = hum(); if not h then error("karakter belum siap", 0) end
+        h.HipHeight = num(a[1], 0)
+    end, { args = "[angka]" })
+    reg("sit", "Karakter", "Duduk", function()
+        local h = hum(); if not h then error("karakter belum siap", 0) end
+        h.Sit = true
+    end)
+    reg("reset", "Karakter", "Matikan karakter (respawn)", function()
+        local h = hum(); if not h then error("karakter belum siap", 0) end
+        h.Health = 0
+    end, { alias = { "respawn" } })
+    reg("refresh", "Karakter", "Respawn di posisi yang sama", function()
+        local r, h = root(), hum()
+        if not (r and h) then error("karakter belum siap", 0) end
+        local cf = r.CFrame
+        local conn
+        conn = lp.CharacterAdded:Connect(function(c)
+            conn:Disconnect()
+            local rr = c:WaitForChild("HumanoidRootPart", 5)
+            if rr then
+                task.wait(0.15)
+                rr.CFrame = cf
+            end
+        end)
+        h.Health = 0
+    end, { alias = { "re" } })
+    do
+        local obj
+        feature("spin", "unspin", "Karakter", "Berputar terus", "[kecepatan]", function(a)
+            local r = root(); if not r then error("karakter belum siap", 0) end
+            obj = Instance.new("BodyAngularVelocity")
+            obj.MaxTorque = Vector3.new(0, 1e9, 0)
+            obj.AngularVelocity = Vector3.new(0, num(a[1], 20), 0)
+            obj.Parent = r
+        end, function()
+            if obj then obj:Destroy(); obj = nil end
+        end)
+    end
+
+    -- ================= GERAK =================
+    do -- fly
+        local conn, bv, bg, speed
+        feature("fly", "unfly", "Gerak", "Terbang bebas (Space/E naik, Ctrl/Q turun)", "[kecepatan]", function(a)
+            speed = num(a[1], 50)
+            conn = RunService.RenderStepped:Connect(function()
+                local r, h = root(), hum()
+                if not (r and h) then return end
+                if not bv or bv.Parent ~= r then
+                    if bv then bv:Destroy() end
+                    if bg then bg:Destroy() end
+                    bv = Instance.new("BodyVelocity")
+                    bv.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+                    bv.Velocity = Vector3.zero
+                    bv.Parent = r
+                    bg = Instance.new("BodyGyro")
+                    bg.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
+                    bg.P = 9e4
+                    bg.CFrame = r.CFrame
+                    bg.Parent = r
+                end
+                h.PlatformStand = true
+                local c = cam()
+                local dir = c.CFrame:VectorToWorldSpace(moveVec()) + Vector3.new(0, upDown(), 0)
+                bv.Velocity = dir * speed
+                bg.CFrame = c.CFrame
+            end)
+        end, function()
+            if conn then conn:Disconnect(); conn = nil end
+            if bv then bv:Destroy(); bv = nil end
+            if bg then bg:Destroy(); bg = nil end
+            local h = hum()
+            if h then h.PlatformStand = false end
+        end)
+    end
+    do -- noclip
+        local conn
+        local touched = {}
+        feature("noclip", "clip", "Gerak", "Tembus dinding", nil, function()
+            conn = RunService.Stepped:Connect(function()
+                local c = lp.Character
+                if not c then return end
+                for _, p in ipairs(c:GetDescendants()) do
+                    if p:IsA("BasePart") and p.CanCollide then
+                        touched[p] = true
+                        p.CanCollide = false
+                    end
+                end
+            end)
+        end, function()
+            if conn then conn:Disconnect(); conn = nil end
+            for p in pairs(touched) do
+                if p.Parent then p.CanCollide = true end
+            end
+            table.clear(touched)
+        end)
+    end
+    do -- float
+        local conn, part, y
+        feature("float", "unfloat", "Gerak", "Melayang di ketinggian sekarang", nil, function()
+            y = nil
+            conn = RunService.Heartbeat:Connect(function()
+                local r, h = root(), hum()
+                if not r then return end
+                if not part or not part.Parent then
+                    part = Instance.new("Part")
+                    part.Size = Vector3.new(8, 1, 8)
+                    part.Anchored = true
+                    part.Transparency = 1
+                    part.CanQuery = false
+                    part.Parent = workspace
+                end
+                if not y then
+                    local feet
+                    if h and h.RigType == Enum.HumanoidRigType.R6 then
+                        feet = 3
+                    else
+                        feet = (h and h.HipHeight or 2) + r.Size.Y / 2
+                    end
+                    y = r.Position.Y - feet - 0.5
+                end
+                part.CFrame = CFrame.new(r.Position.X, y, r.Position.Z)
+            end)
+        end, function()
+            if conn then conn:Disconnect(); conn = nil end
+            if part then part:Destroy(); part = nil end
+        end)
+    end
+    do -- infinite jump
+        local conn
+        feature("infjump", "uninfjump", "Gerak", "Lompat lagi di udara", nil, function()
+            conn = UIS.JumpRequest:Connect(function()
+                local h = hum()
+                if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end
+            end)
+        end, function()
+            if conn then conn:Disconnect(); conn = nil end
+        end, { "infinitejump" })
+    end
+    reg("goto", "Gerak", "Pindah ke dekat pemain", function(a)
+        local p = needPlayer(a)
+        local tr, r = p.Character and p.Character:FindFirstChild("HumanoidRootPart"), root()
+        if not (tr and r) then error("karakter belum siap", 0) end
+        r.CFrame = tr.CFrame * CFrame.new(0, 0, 3)
+    end, { args = "[pemain]", alias = { "to", "tp" } })
+    do -- freecam
+        local conn, inp, rx, ry, pos, spd, savedType, savedAnch
+        feature("freecam", "unfreecam", "Gerak", "Kamera bebas (WASD, E/Q, Shift cepat, klik kanan putar)", "[kecepatan]", function(a)
+            local c = cam()
+            savedType = c.CameraType
+            pos = c.CFrame.Position
+            rx, ry = c.CFrame:ToEulerAnglesYXZ()
+            spd = num(a[1], 1)
+            local r = root()
+            if r then
+                savedAnch = r.Anchored
+                r.Anchored = true
+            end
+            inp = UIS.InputChanged:Connect(function(input, gp)
+                if input.UserInputType == Enum.UserInputType.MouseMovement then
+                    if UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+                        ry = ry - input.Delta.X * 0.004
+                        rx = math.clamp(rx - input.Delta.Y * 0.004, -1.5, 1.5)
+                    end
+                elseif input.UserInputType == Enum.UserInputType.Touch and not gp then
+                    ry = ry - input.Delta.X * 0.005
+                    rx = math.clamp(rx - input.Delta.Y * 0.005, -1.5, 1.5)
+                end
+            end)
+            conn = RunService.RenderStepped:Connect(function(dt)
+                local cc = cam()
+                cc.CameraType = Enum.CameraType.Scriptable
+                local rot = CFrame.fromEulerAnglesYXZ(rx, ry, 0)
+                local mv = moveVec()
+                local step = spd * 40 * dt
+                if UIS:IsKeyDown(Enum.KeyCode.LeftShift) then step = step * 3 end
+                pos = pos + rot:VectorToWorldSpace(Vector3.new(mv.X, 0, mv.Z)) * step + Vector3.new(0, upDown(), 0) * step
+                cc.CFrame = CFrame.new(pos) * rot
+            end)
+        end, function()
+            if conn then conn:Disconnect(); conn = nil end
+            if inp then inp:Disconnect(); inp = nil end
+            local c = cam()
+            local h = hum()
+            if c then
+                c.CameraType = savedType or Enum.CameraType.Custom
+                if h then c.CameraSubject = h end
+            end
+            local r = root()
+            if r then r.Anchored = savedAnch == true end
+        end)
+    end
+
+    -- ================= PEMAIN =================
+    do -- view
+        feature("view", "unview", "Pemain", "Lihat dari kamera pemain", "[pemain]", function(a)
+            local p = needPlayer(a)
+            local ch = p.Character
+            local h = ch and ch:FindFirstChildOfClass("Humanoid")
+            if not h then error("karakter belum siap", 0) end
+            cam().CameraSubject = h
+            E.viewing = p
+        end, function()
+            E.viewing = nil
+            local h = hum()
+            if h and cam() then cam().CameraSubject = h end
+        end)
+    end
+    reg("bring", "Pemain", "Tarik pemain ke posisimu (efek di sisi kamu)", function(a)
+        local p = needPlayer(a)
+        local tr, r = p.Character and p.Character:FindFirstChild("HumanoidRootPart"), root()
+        if not (tr and r) then error("karakter belum siap", 0) end
+        tr.CFrame = r.CFrame * CFrame.new(0, 0, -4)
+    end, { args = "[pemain]" })
+    do -- esp
+        local data, conns = {}, {}
+        local function clear(p)
+            local d = data[p]
+            if d then
+                pcall(function() d.hl:Destroy() end)
+                if d.bb then pcall(function() d.bb:Destroy() end) end
+                data[p] = nil
+            end
+        end
+        local function build(p, ch)
+            clear(p)
+            local hl = Instance.new("Highlight")
+            hl.FillColor = COL.ACCENT
+            hl.FillTransparency = 0.65
+            hl.OutlineColor = Color3.new(1, 1, 1)
+            hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+            hl.Parent = ch
+            local head = ch:FindFirstChild("Head") or ch:WaitForChild("Head", 5)
+            local bb, label
+            if head then
+                bb = Instance.new("BillboardGui")
+                bb.Size = UDim2.fromOffset(180, 28)
+                bb.StudsOffset = Vector3.new(0, 2.6, 0)
+                bb.AlwaysOnTop = true
+                bb.Adornee = head
+                bb.Parent = head
+                label = Instance.new("TextLabel")
+                label.Size = UDim2.fromScale(1, 1)
+                label.BackgroundTransparency = 1
+                label.TextColor3 = COL.TEXT
+                label.TextStrokeTransparency = 0.4
+                label.Font = FONT_B
+                label.TextSize = 13
+                label.Text = p.DisplayName
+                label.Parent = bb
+            end
+            if not E.on.esp then
+                hl:Destroy()
+                if bb then bb:Destroy() end
+                return
+            end
+            data[p] = { hl = hl, bb = bb, label = label, ch = ch }
+        end
+        local function add(p)
+            if p == lp then return end
+            if conns[p] then conns[p]:Disconnect() end
+            conns[p] = p.CharacterAdded:Connect(function(ch) task.spawn(build, p, ch) end)
+            if p.Character then task.spawn(build, p, p.Character) end
+        end
+        local pa, pr, loop
+        feature("esp", "noesp", "Pemain", "Lihat pemain tembus dinding + jarak", nil, function()
+            for _, p in ipairs(Players:GetPlayers()) do add(p) end
+            pa = Players.PlayerAdded:Connect(add)
+            pr = Players.PlayerRemoving:Connect(function(p)
+                clear(p)
+                if conns[p] then conns[p]:Disconnect(); conns[p] = nil end
+            end)
+            local acc = 0
+            loop = RunService.Heartbeat:Connect(function(dt)
+                acc = acc + dt
+                if acc < 0.25 then return end
+                acc = 0
+                local r = root()
+                if not r then return end
+                for p, d in pairs(data) do
+                    if d.label and d.ch and d.ch.Parent then
+                        local pr2 = d.ch:FindFirstChild("HumanoidRootPart")
+                        if pr2 then
+                            d.label.Text = p.DisplayName .. "  [" .. math.floor((pr2.Position - r.Position).Magnitude) .. "m]"
+                        end
+                    end
+                end
+            end)
+        end, function()
+            if pa then pa:Disconnect(); pa = nil end
+            if pr then pr:Disconnect(); pr = nil end
+            if loop then loop:Disconnect(); loop = nil end
+            for p, c in pairs(conns) do c:Disconnect() end
+            table.clear(conns)
+            for p in pairs(data) do clear(p) end
+        end, { "chams" })
+    end
+
+    -- ================= DUNIA =================
+    do -- fullbright
+        local conn, saved
+        local function apply()
+            Lighting.Brightness = 2
+            Lighting.ClockTime = 14
+            Lighting.FogEnd = 1e9
+            Lighting.GlobalShadows = false
+            Lighting.Ambient = Color3.fromRGB(178, 178, 178)
+            Lighting.OutdoorAmbient = Color3.fromRGB(178, 178, 178)
+        end
+        feature("fullbright", "unfullbright", "Dunia", "Terang di mana-mana", nil, function()
+            saved = {
+                Brightness = Lighting.Brightness, ClockTime = Lighting.ClockTime, FogEnd = Lighting.FogEnd,
+                GlobalShadows = Lighting.GlobalShadows, Ambient = Lighting.Ambient, OutdoorAmbient = Lighting.OutdoorAmbient,
+            }
+            apply()
+            local acc = 0
+            conn = RunService.Heartbeat:Connect(function(dt)
+                acc = acc + dt
+                if acc >= 0.5 then
+                    acc = 0
+                    apply()
+                end
+            end)
+        end, function()
+            if conn then conn:Disconnect(); conn = nil end
+            if saved then
+                for k, v in pairs(saved) do pcall(function() Lighting[k] = v end) end
+                saved = nil
+            end
+        end, { "fb" })
+    end
+    reg("gravity", "Dunia", "Atur gravitasi (normal 196.2)", function(a)
+        workspace.Gravity = num(a[1], 196.2)
+    end, { args = "[angka]", alias = { "grav" } })
+    reg("time", "Dunia", "Atur jam dalam game (0-24)", function(a)
+        Lighting.ClockTime = num(a[1], 14)
+    end, { args = "[jam]", alias = { "clocktime" } })
+    reg("fov", "Dunia", "Atur sudut pandang kamera", function(a)
+        local c = cam()
+        if c then c.FieldOfView = math.clamp(num(a[1], 70), 1, 120) end
+    end, { args = "[angka]" })
+
+    -- ================= LAINNYA =================
+    do -- anti afk
+        local conn
+        feature("antiafk", "unantiafk", "Lainnya", "Cegah kick karena diam (AFK)", nil, function()
+            conn = lp.Idled:Connect(function()
+                pcall(function()
+                    local vu = game:GetService("VirtualUser")
+                    vu:CaptureController()
+                    vu:ClickButton2(Vector2.new())
+                end)
+            end)
+        end, function()
+            if conn then conn:Disconnect(); conn = nil end
+        end, { "afk" })
+    end
+    reg("rejoin", "Lainnya", "Masuk ulang ke server ini", function()
+        TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, lp)
+    end, { alias = { "rj" } })
+
+    table.sort(E.entries, function(a, b) return a.lname < b.lname end)
+    return E
+end)()
+gui.Destroying:Connect(function() ENG.stopAll() end)
+
+-- bersihkan riwayat lama yang commandnya tidak ada lagi
+do
+    local r = SETTINGS.cmdRecent
+    if type(r) == "table" then
+        for i = #r, 1, -1 do
+            local n = tostring(r[i]):match("%S+")
+            if not n or not ENG.byName[n:lower()] then table.remove(r, i) end
+        end
+    end
 end
+
 local adminLoading = false
-local adminStateFns = {}   -- dipanggil tiap status mesin berubah
+local adminStateFns = {}   -- dipanggil kalau daftar perlu digambar ulang
 local function fireAdminState()
     for _, f in ipairs(adminStateFns) do pcall(f) end
 end
-
-local hookedBridge
-local function hookBridge(br)
-    if not br or hookedBridge == br then return end
-    hookedBridge = br
-    pcall(function()
-        br.onNotify(function(title, text) say(tostring(title) .. ": " .. tostring(text), COL.TEXT) end)
-        if br.onError then
-            br.onError(function(name, err)
-                local msg = tostring(err):gsub("^.-:%d+:%s*", "")
-                say(tostring(name) .. ": " .. msg:sub(1, 40), COL.BAD)
-            end)
-        end
-    end)
-end
-
-local function ensureAdmin()
-    if adminBridge() or adminLoading then return end
-    if scriptBusy then
-        say("Tunggu script lain selesai dimuat.", COL.MUTED)
-        return
-    end
-    adminLoading = true
-    fireAdminState()
-    task.spawn(function()
-        local env = (getgenv and getgenv()) or _G
-        env.KabutAdminHeadless = true
-        runScript(ADMIN)
-        local t0 = os.clock()
-        while not adminBridge() and os.clock() - t0 < 15 do task.wait(0.1) end
-        env.KabutAdminHeadless = nil
-        adminLoading = false
-        local br = adminBridge()
-        if br then
-            hookBridge(br)
-        else
-            say("Mesin command gagal dimuat. Pastikan ADMIN-COMMAND versi baru sudah di repo.", COL.BAD)
-        end
-        fireAdminState()
-    end)
-end
-
-local function stopEngine()
-    local env = (getgenv and getgenv()) or _G
-    if RUN[ADMIN.name] then
-        stopScript(ADMIN)
-    elseif type(env.KabutAdminCleanup) == "function" then
-        pcall(env.KabutAdminCleanup)
-    end
-    fireAdminState()
-end
+local function adminBridge() return ENG end
+local function ensureAdmin() end
 
 local recentFns = {}
 local function pushRecent(str)
@@ -1280,28 +1731,47 @@ local function pushRecent(str)
     for _, f in ipairs(recentFns) do pcall(f) end
 end
 
+-- switch bergaya launcher, disinkronkan dengan status asli tiap fitur
+local switchReg = {}
+local function repaintSwitches()
+    for name, list in pairs(switchReg) do
+        for i = #list, 1, -1 do
+            local o = list[i]
+            if o.btn.Parent then o.paint(ENG.on[name] == true) else table.remove(list, i) end
+        end
+    end
+end
+
 local function adminRun(str)
     str = (tostring(str or ""):gsub("^%s+", ""):gsub("%s+$", ""))
     if str == "" then return false end
-    local br = adminBridge()
-    hookBridge(br)
-    if not br then
-        say("Mesin command belum siap, memuat...", COL.MUTED)
-        ensureAdmin()
-        return false
-    end
-    local ok, err = br.run(str)
-    pushRecent(str)
+    local ok, err = ENG.run(str)
     if ok then
-        say("Dikirim: " .. str, COL.MUTED)
+        pushRecent(str)
+        say("Dijalankan: " .. str, COL.GOOD)
     else
-        say("Error: " .. tostring(err):sub(1, 44), COL.BAD)
+        say(tostring(err):sub(1, 60), COL.BAD)
     end
+    repaintSwitches()
     return ok
 end
 
--- switch bergaya launcher, disinkronkan antar kartu lewat nama command
-local switchReg, toggleOn = {}, {}
+-- aksi tab Players
+local function engDo(str, okMsg, okColor)
+    local ok, err = ENG.run(str)
+    if ok then say(okMsg, okColor or COL.GOOD) else say(tostring(err):sub(1, 60), COL.BAD) end
+    repaintSwitches()
+end
+local function nativeGoto(pl) engDo("goto " .. pl.Name, "Pindah ke " .. pl.Name) end
+local function nativeBring(pl) engDo("bring " .. pl.Name, "BRING dikirim (mungkin hanya terlihat di layarmu).", COL.MUTED) end
+local function nativeView(pl)
+    if ENG.viewing == pl then
+        engDo("unview", "Kamera kembali ke kamu.", COL.MUTED)
+    else
+        engDo("view " .. pl.Name, "Melihat " .. pl.Name .. " (klik VIEW lagi untuk kembali).")
+    end
+end
+
 local function mkSwitch(par, x, y, onName, offName)
     local trk = new("TextButton", {
         Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(46, 26), BackgroundColor3 = Color3.fromRGB(74, 80, 82),
@@ -1318,22 +1788,13 @@ local function mkSwitch(par, x, y, onName, offName)
         tween(trk, 0.15, { BackgroundColor3 = v and COL.ACCENT or Color3.fromRGB(74, 80, 82) })
         tween(knob, 0.15, { Position = v and UDim2.fromOffset(23, 3) or UDim2.fromOffset(3, 3) })
     end
-    sw.paint(toggleOn[onName] == true)
+    sw.paint(ENG.on[onName] == true)
     switchReg[onName] = switchReg[onName] or {}
     table.insert(switchReg[onName], sw)
     trk.MouseButton1Click:Connect(function()
-        if not adminBridge() then
-            say("Mesin command belum siap, memuat...", COL.MUTED)
-            ensureAdmin()
-            return
-        end
-        local v = not (toggleOn[onName] == true)
-        toggleOn[onName] = v
-        for i = #switchReg[onName], 1, -1 do
-            local o = switchReg[onName][i]
-            if o.btn.Parent then o.paint(v) else table.remove(switchReg[onName], i) end
-        end
+        local v = not (ENG.on[onName] == true)
         adminRun(v and onName or offName)
+        repaintSwitches()
     end)
     return sw
 end
@@ -1498,24 +1959,12 @@ do -- ===== halaman Commands =====
         local c = workspace.CurrentCamera; if c then c.FieldOfView = v end
     end, 1, 120)
 
-    local engBtn = btn(sc, "MUAT MESIN", 744 - 18 - 150, 17, 150, 38, { size = 11 })
+    local engBtn = btn(sc, "MATIKAN SEMUA", 744 - 18 - 150, 17, 150, 38, { size = 11 })
     engBtn.MouseButton1Click:Connect(function()
-        if adminBridge() then stopEngine() else ensureAdmin() end
+        ENG.stopAll()
+        repaintSwitches()
+        say("Semua fitur command dimatikan.", COL.MUTED)
     end)
-    local function paintEngine()
-        if adminBridge() then
-            engBtn.Text = "MESIN AKTIF"
-            engBtn.TextColor3 = COL.ACCENT
-        elseif adminLoading then
-            engBtn.Text = "MEMUAT..."
-            engBtn.TextColor3 = COL.MUTED
-        else
-            engBtn.Text = "MUAT MESIN"
-            engBtn.TextColor3 = COL.TEXT
-        end
-    end
-    adminStateFns[#adminStateFns + 1] = paintEngine
-    paintEngine()
 
     -- kanan bawah: daftar command
     local lc = mkCard(p, 496, 188, 744, 472)
@@ -1563,7 +2012,7 @@ do -- ===== halaman Commands =====
         local br = adminBridge()
         if not br then
             scroll.CanvasSize = UDim2.fromOffset(0, 0)
-            txt(scroll, adminLoading and "Memuat mesin command..." or "Mesin command belum aktif. Tekan MUAT MESIN di atas.", 10, 10, 600, 18, 12, COL.MUTED, FONT)
+            txt(scroll, adminLoading and "Memuat mesin command..." or "Mesin command belum aktif.", 10, 10, 600, 18, 12, COL.MUTED, FONT)
             return
         end
         local fav = SETTINGS.cmdFav
@@ -1640,52 +2089,6 @@ do -- ===== halaman Commands =====
     track(searchBox:GetPropertyChangedSignal("Text"):Connect(debounced))
     adminStateFns[#adminStateFns + 1] = rebuildCmdList
     rebuildCmdList()
-end
-
--- Aksi pemain bawaan launcher (tidak butuh mesin command)
-local function charParts(pl)
-    local ch = pl and pl.Character
-    return ch and ch:FindFirstChild("HumanoidRootPart"), ch and ch:FindFirstChildOfClass("Humanoid")
-end
-local viewingPl
-local function nativeGoto(pl)
-    local tr = charParts(pl)
-    local mr = charParts(lp)
-    if tr and mr then
-        mr.CFrame = tr.CFrame * CFrame.new(0, 0, 3)
-        say("Pindah ke " .. pl.Name, COL.GOOD)
-    else
-        say("Karakter belum siap.", COL.BAD)
-    end
-end
-local function nativeBring(pl)
-    local tr = charParts(pl)
-    local mr = charParts(lp)
-    if tr and mr then
-        tr.CFrame = mr.CFrame * CFrame.new(0, 0, -4)
-        say("BRING dikirim (mungkin hanya terlihat di layarmu).", COL.MUTED)
-    else
-        say("Karakter belum siap.", COL.BAD)
-    end
-end
-local function nativeView(pl)
-    local cam = workspace.CurrentCamera
-    if not cam then return end
-    if viewingPl == pl then
-        local _, myHum = charParts(lp)
-        if myHum then cam.CameraSubject = myHum end
-        viewingPl = nil
-        say("Kamera kembali ke kamu.", COL.MUTED)
-        return
-    end
-    local _, hum = charParts(pl)
-    if hum then
-        cam.CameraSubject = hum
-        viewingPl = pl
-        say("Melihat " .. pl.Name .. " (klik VIEW lagi untuk kembali).", COL.GOOD)
-    else
-        say("Karakter belum siap.", COL.BAD)
-    end
 end
 
 local rebuildPlayers
@@ -1803,7 +2206,6 @@ do
         ["EVABUT"] = "Paket tools untuk game Evade. Boost FPS, hapus objek (pohon tanpa hitbox, terrain, rumput, bunga) dan langit jadi warna polos, tab Hitbox dengan preset Pagar, Tiang, dan Cactus, serta tab Keystrokes yang tombolnya bisa diubah ukuran dan dinonaktifkan.",
         ["KABUT CAM"] = "Panel kamera dengan tab CAM (kontrol kamera dan Time Stop), FREECAM (termasuk FOV), PRESETS (simpan preset kamera), dan KEYS (ubah tombol pintasan). Berjalan sendiri, tidak perlu KABUT HUB.",
         ["EMOTE"] = "Menu emote dan animasi tambahan untuk karaktermu, dengan tema warna WARKOP KABUT. Berbasis script Emote dari 7yd7. Dijalankan sendiri, tidak lagi lewat KABUT HUB.",
-        ["ADMIN COMMAND"] = "Mesin admin command (terbang, noclip, teleport, ESP, ubah kecepatan, dan ratusan lainnya) yang dipakai tab Commands dan Players di launcher ini. Dimuat otomatis saat tab dibuka. Berbasis Infinite Yield dari EdgeIY dan tim.",
     }
     local HOWTO = "Tekan JALANKAN di tab Scripts. Saat aktif, tombol jadi MATIKAN dan favorit di Home bisa ditekan lagi untuk mematikan. Bintang = masuk Script Favorit. Script KABUT diambil dari server memakai key kamu (1 key = 1 IP)."
 
@@ -1825,7 +2227,6 @@ do
     end
     local INFOLIST = {}
     for _, sc in ipairs(SCRIPTS) do INFOLIST[#INFOLIST + 1] = sc end
-    INFOLIST[#INFOLIST + 1] = ADMIN
     for i, sc in ipairs(INFOLIST) do
         if i <= 6 then
             infoCard(i, sc.name:sub(1, 1), sc.name,
