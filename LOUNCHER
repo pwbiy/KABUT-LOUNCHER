@@ -7,6 +7,7 @@ local SETTINGS_FILE = "kabut_settings.txt"
 
 -- id = diambil dari server Worker kamu (/s?s=id). url = diambil langsung dari link publik.
 -- Pastikan semua id (kabut, evabut, kabutcam, emote, admin) sama dengan SCRIPT_FILES di Worker.
+-- Id admin dipakai tab Commands dan Players (lihat ADMIN di bawah daftar ini).
 -- owner (opsional) = nama owner yang tampil di kartu Info Script; kalau kosong dipakai daftar OWNERS.
 -- stop (opsional) = nama fungsi pembersih global (getgenv) yang dibuat script itu sendiri.
 -- Tombol MATIKAN memanggilnya, jadi koneksi, loop, dan efek script ikut dibersihkan oleh script-nya.
@@ -15,8 +16,9 @@ local SCRIPTS = {
     { name = "EVABUT",         id = "evabut",   stop = { "KabutFPSBoost_Destroy" } },
     { name = "KABUT CAM",      id = "kabutcam", stop = { "KabutCamCleanup" } },
     { name = "EMOTE",          id = "emote", credit = "7yd7", stop = { "KabutEmoteCleanup" } },
-    { name = "ADMIN COMMAND",  id = "admin", credit = "EdgeIY", stop = { "KabutAdminCleanup" } },
 }
+-- ADMIN COMMAND tidak ada di daftar Scripts: mesinnya dipakai tab Commands dan Players (mode tanpa UI).
+local ADMIN = { name = "ADMIN COMMAND", id = "admin", credit = "EdgeIY", stop = { "KabutAdminCleanup" } }
 
 local DISCORD_LINK = "https://discord.gg/kabut"
 
@@ -61,6 +63,8 @@ local SETTINGS = {
     animations = true,
     rememberKey = true,
     favorites = {},
+    cmdFav = {},
+    cmdRecent = {},
     accent = "#7DD3C8",
     bgStyle = "Bawaan",
     cardGlass = "Normal",
@@ -372,6 +376,7 @@ local currentPage = nil
 local listeningForKeybind = false
 
 local setTab, showDash, showLogin, setOpen
+local adminOnTab
 
 local loginPage = newPage(root)
 local dashFrame = new("Frame", {
@@ -379,8 +384,8 @@ local dashFrame = new("Frame", {
     BackgroundTransparency = 1,
     Visible = false,
 }, root)
-local TABS = { "Home", "Scripts", "Server", "Settings" }
-local TABLABEL = { Home = "Home", Scripts = "Scripts", Server = "Server", Settings = "Setelan" }
+local TABS = { "Home", "Scripts", "Commands", "Players", "Server", "Settings" }
+local TABLABEL = { Home = "Home", Scripts = "Scripts", Commands = "Commands", Players = "Players", Server = "Server", Settings = "Setelan" }
 local pages = {}
 for _, n in ipairs(TABS) do pages[n] = newPage(dashFrame) end
 
@@ -777,6 +782,13 @@ local function buildIcon(kind, parent)
             TextColor3 = COL.MUTED,
         }, fr)
         texts[#texts + 1] = t
+    elseif kind == "Commands" then
+        texts[#texts + 1] = new("TextLabel", {
+            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "</>", Font = FONT_H, TextSize = 14,
+            TextColor3 = COL.MUTED,
+        }, ic)
+    elseif kind == "Players" then
+        box(9, 3, 10, 10, 5); box(5, 15, 18, 9, 4)
     elseif kind == "Server" then
         box(3, 4, 22, 9, 3); box(3, 15, 22, 9, 3)
         box(19, 6.5, 4, 4, 2, 0, true); box(19, 17.5, 4, 4, 2, 0, true)
@@ -1184,6 +1196,508 @@ do
     end
 end
 
+-- ---------- Commands & Players (mesin ADMIN COMMAND tanpa UI sendiri) ----------
+-- Tab Commands dan Players memakai jembatan getgenv().KabutAdmin dari ADMIN COMMAND.
+-- Mesin dimuat otomatis saat salah satu tab dibuka pertama kali (mode tanpa UI), dan bisa dimatikan dari kartu atas.
+
+local TILEC = {
+    blue = Color3.fromRGB(78, 156, 255), green = Color3.fromRGB(64, 205, 150), purple = Color3.fromRGB(150, 110, 255),
+    teal = Color3.fromRGB(70, 210, 190), orange = Color3.fromRGB(255, 165, 70), gray = Color3.fromRGB(128, 138, 140),
+}
+local CATCOLOR = { Karakter = TILEC.purple, Gerak = TILEC.green, Pemain = TILEC.blue, Dunia = TILEC.orange, Lainnya = TILEC.gray }
+
+local function adminBridge()
+    local env = (getgenv and getgenv()) or _G
+    return env.KabutAdmin
+end
+local adminLoading = false
+local adminStateFns = {}   -- dipanggil tiap status mesin berubah
+local function fireAdminState()
+    for _, f in ipairs(adminStateFns) do pcall(f) end
+end
+
+local function ensureAdmin()
+    if adminBridge() or adminLoading then return end
+    if scriptBusy then
+        say("Tunggu script lain selesai dimuat.", COL.MUTED)
+        return
+    end
+    adminLoading = true
+    fireAdminState()
+    task.spawn(function()
+        local env = (getgenv and getgenv()) or _G
+        env.KabutAdminHeadless = true
+        runScript(ADMIN)
+        local t0 = os.clock()
+        while not adminBridge() and os.clock() - t0 < 15 do task.wait(0.1) end
+        env.KabutAdminHeadless = nil
+        adminLoading = false
+        local br = adminBridge()
+        if br then
+            pcall(function()
+                br.onNotify(function(title, text) say(tostring(title) .. ": " .. tostring(text), COL.TEXT) end)
+            end)
+        else
+            say("Mesin command gagal dimuat.", COL.BAD)
+        end
+        fireAdminState()
+    end)
+end
+
+local function stopEngine()
+    local env = (getgenv and getgenv()) or _G
+    if RUN[ADMIN.name] then
+        stopScript(ADMIN)
+    elseif type(env.KabutAdminCleanup) == "function" then
+        pcall(env.KabutAdminCleanup)
+    end
+    fireAdminState()
+end
+
+local recentFns = {}
+local function pushRecent(str)
+    local r = SETTINGS.cmdRecent
+    if type(r) ~= "table" then r = {}; SETTINGS.cmdRecent = r end
+    for i = #r, 1, -1 do
+        if r[i] == str then table.remove(r, i) end
+    end
+    table.insert(r, 1, str)
+    while #r > 6 do table.remove(r) end
+    saveSettings()
+    for _, f in ipairs(recentFns) do pcall(f) end
+end
+
+local function adminRun(str)
+    str = (tostring(str or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+    if str == "" then return false end
+    local br = adminBridge()
+    if not br then
+        say("Mesin command belum siap, memuat...", COL.MUTED)
+        ensureAdmin()
+        return false
+    end
+    local ok, err = br.run(str)
+    pushRecent(str)
+    if ok then
+        say("Dijalankan: " .. str, COL.GOOD)
+    else
+        say("Error: " .. tostring(err):sub(1, 44), COL.BAD)
+    end
+    return ok
+end
+
+-- switch bergaya launcher, disinkronkan antar kartu lewat nama command
+local switchReg, toggleOn = {}, {}
+local function mkSwitch(par, x, y, onName, offName)
+    local trk = new("TextButton", {
+        Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(46, 26), BackgroundColor3 = Color3.fromRGB(74, 80, 82),
+        Text = "", AutoButtonColor = false, BorderSizePixel = 0,
+    }, par)
+    corner(trk, 13)
+    local knob = new("Frame", {
+        Size = UDim2.fromOffset(20, 20), Position = UDim2.fromOffset(3, 3), BackgroundColor3 = Color3.fromRGB(246, 246, 248),
+        BorderSizePixel = 0,
+    }, trk)
+    corner(knob, 10)
+    local sw = { btn = trk }
+    function sw.paint(v)
+        tween(trk, 0.15, { BackgroundColor3 = v and COL.ACCENT or Color3.fromRGB(74, 80, 82) })
+        tween(knob, 0.15, { Position = v and UDim2.fromOffset(23, 3) or UDim2.fromOffset(3, 3) })
+    end
+    sw.paint(toggleOn[onName] == true)
+    switchReg[onName] = switchReg[onName] or {}
+    table.insert(switchReg[onName], sw)
+    trk.MouseButton1Click:Connect(function()
+        if not adminBridge() then
+            say("Mesin command belum siap, memuat...", COL.MUTED)
+            ensureAdmin()
+            return
+        end
+        local v = not (toggleOn[onName] == true)
+        toggleOn[onName] = v
+        for i = #switchReg[onName], 1, -1 do
+            local o = switchReg[onName][i]
+            if o.btn.Parent then o.paint(v) else table.remove(switchReg[onName], i) end
+        end
+        adminRun(v and onName or offName)
+    end)
+    return sw
+end
+
+local function mkLetterTile(par, x, y, size, color, letter)
+    local t = new("Frame", {
+        Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(size, size), BackgroundColor3 = color,
+        BackgroundTransparency = 0.8, BorderSizePixel = 0,
+    }, par)
+    corner(t, math.floor(size * 0.28))
+    stroke(t, 0.65, 1, color)
+    new("TextLabel", {
+        Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = string.upper(string.sub(tostring(letter), 1, 1)),
+        TextColor3 = color, Font = FONT_B, TextSize = math.floor(size * 0.46),
+    }, t)
+    return t
+end
+
+local function mkInput(par, placeholder, x, y, w, h)
+    local t = new("TextBox", {
+        Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BackgroundColor3 = COL.CHIP,
+        BackgroundTransparency = 0.2, PlaceholderText = placeholder, Text = "", TextColor3 = COL.TEXT,
+        PlaceholderColor3 = COL.MUTED, Font = FONT, TextSize = 12, ClearTextOnFocus = false, BorderSizePixel = 0,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, par)
+    corner(t, 10)
+    new("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }, t)
+    local s = stroke(t, 0.85)
+    t.Focused:Connect(function() tween(s, 0.15, { Transparency = 0.3 }) end)
+    t.FocusLost:Connect(function() tween(s, 0.15, { Transparency = 0.85 }) end)
+    return t
+end
+
+local function humanoid()
+    local ch = lp.Character
+    return ch and ch:FindFirstChildOfClass("Humanoid")
+end
+
+local cmdInput, rebuildCmdList
+local cmdSteppers = {}
+
+do -- ===== halaman Commands =====
+    local p = pages.Commands
+
+    -- kiri atas: toggle cepat
+    local qc = mkCard(p, 120, 100, 360, 280)
+    title(qc, "Toggle Cepat")
+    local QUICK = {
+        { "Fly", "fly", "unfly", "Terbang bebas", TILEC.blue },
+        { "Noclip", "noclip", "clip", "Tembus dinding", TILEC.green },
+        { "ESP", "esp", "noesp", "Lihat pemain tembus dinding", TILEC.purple },
+        { "Float", "float", "unfloat", "Melayang di tempat", TILEC.teal },
+        { "Infinite jump", "infjump", "uninfjump", "Lompat lagi di udara", TILEC.orange },
+    }
+    for i, q in ipairs(QUICK) do
+        local y = 46 + (i - 1) * 46
+        mkLetterTile(qc, 18, y, 34, q[5], q[1])
+        txt(qc, q[1], 64, y - 1, 200, 18, 13, COL.TEXT, FONT_B)
+        txt(qc, q[4], 64, y + 17, 210, 14, 10, COL.MUTED, FONT)
+        mkSwitch(qc, 360 - 18 - 46, y + 4, q[2], q[3])
+    end
+
+    -- kiri bawah: kolom command + terakhir
+    local bc = mkCard(p, 120, 396, 360, 264)
+    title(bc, "Jalankan Command")
+    cmdInput = mkInput(bc, "Coba spin 20", 18, 44, 324, 40)
+    local run = btn(bc, "JALANKAN", 18, 92, 324, 38, { bg = COL.ACCENT, trans = 0, color = COL.DARK, size = 11 })
+    local function submit()
+        local v = cmdInput.Text
+        if (v:gsub("%s", "")) ~= "" then
+            adminRun(v)
+            cmdInput.Text = ""
+        end
+    end
+    run.MouseButton1Click:Connect(submit)
+    cmdInput.FocusLost:Connect(function(enter) if enter then submit() end end)
+    task.spawn(function()
+        local HINTS = { "Coba spin 20", "Coba fly", "Coba speed 5", "Coba noclip", "Coba goto nama" }
+        local i = 1
+        while gui.Parent do
+            cmdInput.PlaceholderText = HINTS[i]
+            i = i % #HINTS + 1
+            task.wait(4)
+        end
+    end)
+    txt(bc, "Terakhir", 18, 142, 200, 16, 11, COL.MUTED, FONT)
+    local rHolder = new("Frame", {
+        Position = UDim2.fromOffset(18, 164), Size = UDim2.fromOffset(324, 90), BackgroundTransparency = 1,
+    }, bc)
+    local function rebuildRecent()
+        for _, ch in ipairs(rHolder:GetChildren()) do ch:Destroy() end
+        local r = SETTINGS.cmdRecent
+        if type(r) ~= "table" or #r == 0 then
+            txt(rHolder, "Command yang kamu jalankan muncul di sini.", 0, 6, 324, 16, 11, COL.MUTED, FONT)
+            return
+        end
+        for i = 1, math.min(#r, 3) do
+            local s = r[i]
+            local b = btn(rHolder, s, 0, (i - 1) * 30, 324, 26, { size = 11, font = FONT, radius = 8, trans = 0.45 })
+            b.TextXAlignment = Enum.TextXAlignment.Left
+            b.TextTruncate = Enum.TextTruncate.AtEnd
+            new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }, b)
+            b.MouseButton1Click:Connect(function() adminRun(s) end)
+        end
+    end
+    recentFns[#recentFns + 1] = rebuildRecent
+    rebuildRecent()
+
+    -- kanan atas: Speed / Jump / FOV + status mesin
+    local sc = mkCard(p, 496, 100, 744, 72)
+    local function hookRepeat(b, fn)
+        local held = 0
+        b.MouseButton1Down:Connect(function()
+            held = held + 1
+            local my = held
+            fn()
+            task.delay(0.4, function()
+                while held == my and b.Parent and gui.Parent do
+                    fn()
+                    task.wait(0.07)
+                end
+            end)
+        end)
+        local function stop() held = held + 1 end
+        b.MouseButton1Up:Connect(stop)
+        b.MouseLeave:Connect(stop)
+    end
+    local function mkStepper(x, label, getV, setV, lo, hi)
+        txt(sc, label, x, 12, 90, 14, 10, COL.MUTED, FONT)
+        local val = txt(sc, "-", x, 30, 70, 26, 17, COL.TEXT, FONT_B)
+        local function refresh()
+            local ok, v = pcall(getV)
+            if ok and v then val.Text = tostring(math.floor(v + 0.5)) end
+        end
+        local function step(d)
+            local ok, v = pcall(getV)
+            v = (ok and v) or lo
+            v = math.clamp(math.floor(v + 0.5) + d, lo, hi)
+            pcall(setV, v)
+            val.Text = tostring(v)
+        end
+        local minus = btn(sc, "-", x + 74, 20, 34, 34, { size = 16, radius = 17, trans = 0.35 })
+        local plus = btn(sc, "+", x + 114, 20, 34, 34, { size = 16, radius = 17, trans = 0.35 })
+        hookRepeat(minus, function() step(-1) end)
+        hookRepeat(plus, function() step(1) end)
+        cmdSteppers[#cmdSteppers + 1] = refresh
+        refresh()
+    end
+    mkStepper(18, "Speed", function() local h = humanoid(); return h and h.WalkSpeed end, function(v)
+        local h = humanoid(); if h then h.WalkSpeed = v end
+    end, 0, 500)
+    mkStepper(188, "Jump", function()
+        local h = humanoid()
+        if not h then return nil end
+        return h.UseJumpPower and h.JumpPower or (h.JumpHeight / 0.144)
+    end, function(v)
+        local h = humanoid()
+        if not h then return end
+        if h.UseJumpPower then h.JumpPower = v else h.JumpHeight = v * 0.144 end
+    end, 0, 500)
+    mkStepper(358, "FOV", function() local c = workspace.CurrentCamera; return c and c.FieldOfView end, function(v)
+        local c = workspace.CurrentCamera; if c then c.FieldOfView = v end
+    end, 1, 120)
+
+    local engBtn = btn(sc, "MUAT MESIN", 744 - 18 - 150, 17, 150, 38, { size = 11 })
+    engBtn.MouseButton1Click:Connect(function()
+        if adminBridge() then stopEngine() else ensureAdmin() end
+    end)
+    local function paintEngine()
+        if adminBridge() then
+            engBtn.Text = "MESIN AKTIF"
+            engBtn.TextColor3 = COL.ACCENT
+        elseif adminLoading then
+            engBtn.Text = "MEMUAT..."
+            engBtn.TextColor3 = COL.MUTED
+        else
+            engBtn.Text = "MUAT MESIN"
+            engBtn.TextColor3 = COL.TEXT
+        end
+    end
+    adminStateFns[#adminStateFns + 1] = paintEngine
+    paintEngine()
+
+    -- kanan bawah: daftar command
+    local lc = mkCard(p, 496, 188, 744, 472)
+    local CHIPS = { { "All", "Semua" }, { "Favorites", "Favorit" }, { "Toggles", "Toggle" }, { "Karakter", "Karakter" },
+        { "Gerak", "Gerak" }, { "Pemain", "Pemain" }, { "Dunia", "Dunia" }, { "Lainnya", "Lainnya" } }
+    local chip = "All"
+    local chipBtns = {}
+    local function paintChips()
+        for key, b in pairs(chipBtns) do
+            local on = key == chip
+            b.BackgroundColor3 = on and COL.ACCENT or COL.CHIP
+            b.BackgroundTransparency = on and 0 or 0.3
+            b.TextColor3 = on and COL.DARK or COL.TEXT
+        end
+    end
+    local cx = 18
+    for _, c in ipairs(CHIPS) do
+        local w = #c[2] * 7 + 28
+        local b = btn(lc, c[2], cx, 14, w, 30, { size = 11, radius = 15, trans = 0.3 })
+        chipBtns[c[1]] = b
+        cx = cx + w + 6
+        b.MouseButton1Click:Connect(function()
+            chip = c[1]
+            paintChips()
+            rebuildCmdList()
+        end)
+    end
+    paintChips()
+    local searchBox = mkInput(lc, "Cari command (nama atau deskripsi)", 18, 52, 708, 34)
+    local scroll = new("ScrollingFrame", {
+        Position = UDim2.fromOffset(10, 96), Size = UDim2.fromOffset(724, 366), BackgroundTransparency = 1, BorderSizePixel = 0,
+        ScrollBarThickness = 3, ScrollBarImageColor3 = COL.ACCENT, CanvasSize = UDim2.fromOffset(0, 0),
+        ScrollingDirection = Enum.ScrollingDirection.Y,
+    }, lc)
+
+    local MAXROWS = 80
+    local function fillInput(e)
+        cmdInput.Text = e.cmd .. " "
+        cmdInput:CaptureFocus()
+    end
+    rebuildCmdList = function()
+        for _, ch in ipairs(scroll:GetChildren()) do
+            if ch:IsA("GuiObject") then ch:Destroy() end
+        end
+        local br = adminBridge()
+        if not br then
+            scroll.CanvasSize = UDim2.fromOffset(0, 0)
+            txt(scroll, adminLoading and "Memuat mesin command..." or "Mesin command belum aktif. Tekan MUAT MESIN di atas.", 10, 10, 600, 18, 12, COL.MUTED, FONT)
+            return
+        end
+        local fav = SETTINGS.cmdFav
+        if type(fav) ~= "table" then fav = {}; SETTINGS.cmdFav = fav end
+        local q = searchBox.Text:lower()
+        local n = 0
+        for _, e in ipairs(br.entries) do
+            local pass = true
+            if chip == "Favorites" then pass = fav[e.cmd] == true
+            elseif chip == "Toggles" then pass = e.off ~= nil
+            elseif chip ~= "All" then pass = e.cat == chip end
+            if pass and q ~= "" then pass = (e.lname:find(q, 1, true) ~= nil) or (e.ldesc:find(q, 1, true) ~= nil) end
+            if pass then
+                n = n + 1
+                if n <= MAXROWS then
+                    local row = new("TextButton", {
+                        Position = UDim2.fromOffset(0, (n - 1) * 54), Size = UDim2.fromOffset(710, 50), BackgroundColor3 = COL.CHIP,
+                        BackgroundTransparency = 0.6, Text = "", AutoButtonColor = false, BorderSizePixel = 0,
+                    }, scroll)
+                    corner(row, 12)
+                    local rs = stroke(row, 0.92)
+                    row.MouseEnter:Connect(function() tween(rs, 0.12, { Transparency = 0.6 }) end)
+                    row.MouseLeave:Connect(function() tween(rs, 0.12, { Transparency = 0.92 }) end)
+                    mkLetterTile(row, 10, 8, 34, CATCOLOR[e.cat] or TILEC.gray, e.cmd)
+                    local rightW = 50
+                    if e.off then rightW = rightW + 60 end
+                    if e.off and e.hasArgs then rightW = rightW + 46 end
+                    txt(row, e.cmd, 56, 7, 700 - 56 - rightW, 18, 13, COL.TEXT, FONT_B)
+                    txt(row, e.desc, 56, 27, 700 - 56 - rightW, 16, 10, COL.MUTED, FONT)
+                    local rx = 700
+                    local star = new("TextButton", {
+                        Position = UDim2.fromOffset(rx - 30, 10), Size = UDim2.fromOffset(30, 30), BackgroundTransparency = 1,
+                        Text = fav[e.cmd] and "★" or "☆", TextColor3 = fav[e.cmd] and COL.ACCENT or COL.MUTED,
+                        Font = FONT_B, TextSize = 17, AutoButtonColor = false,
+                    }, row)
+                    star.MouseButton1Click:Connect(function()
+                        if fav[e.cmd] then fav[e.cmd] = nil else fav[e.cmd] = true end
+                        saveSettings()
+                        star.Text = fav[e.cmd] and "★" or "☆"
+                        star.TextColor3 = fav[e.cmd] and COL.ACCENT or COL.MUTED
+                        if chip == "Favorites" then rebuildCmdList() end
+                    end)
+                    rx = rx - 40
+                    if e.off then
+                        mkSwitch(row, rx - 46, 12, e.cmd, e.off)
+                        rx = rx - 60
+                        if e.hasArgs then
+                            local arg = btn(row, "ARG", rx - 36, 12, 36, 26, { size = 9, radius = 8, trans = 0.45 })
+                            arg.MouseButton1Click:Connect(function() fillInput(e) end)
+                        end
+                    else
+                        row.MouseButton1Click:Connect(function()
+                            if e.hasArgs then fillInput(e) else adminRun(e.cmd) end
+                        end)
+                    end
+                end
+            end
+        end
+        scroll.CanvasSize = UDim2.fromOffset(0, math.min(n, MAXROWS) * 54)
+        if n == 0 then txt(scroll, "Tidak ada command yang cocok.", 10, 10, 400, 18, 12, COL.MUTED, FONT) end
+        if n > MAXROWS then
+            txt(scroll, n .. " hasil, menampilkan " .. MAXROWS .. " pertama. Persempit pencarian untuk melihat sisanya.", 10, MAXROWS * 54 + 6, 600, 16, 10, COL.MUTED, FONT)
+            scroll.CanvasSize = UDim2.fromOffset(0, MAXROWS * 54 + 28)
+        end
+    end
+    local searchTok = 0
+    local function debounced()
+        searchTok = searchTok + 1
+        local tok = searchTok
+        task.delay(0.15, function()
+            if tok == searchTok and gui.Parent then rebuildCmdList() end
+        end)
+    end
+    track(searchBox:GetPropertyChangedSignal("Text"):Connect(debounced))
+    adminStateFns[#adminStateFns + 1] = rebuildCmdList
+    rebuildCmdList()
+end
+
+local rebuildPlayers
+do -- ===== halaman Players =====
+    local p = pages.Players
+    local c = mkCard(p, 120, 100, 1120, 560)
+    title(c, "Pemain di Server")
+    local countLbl = txt(c, "", 18, 36, 300, 16, 11, COL.MUTED, FONT)
+    local search = mkInput(c, "Cari pemain", 1120 - 18 - 280, 14, 280, 34)
+    local scroll = new("ScrollingFrame", {
+        Position = UDim2.fromOffset(10, 62), Size = UDim2.fromOffset(1100, 488), BackgroundTransparency = 1, BorderSizePixel = 0,
+        ScrollBarThickness = 3, ScrollBarImageColor3 = COL.ACCENT, CanvasSize = UDim2.fromOffset(0, 0),
+    }, c)
+    rebuildPlayers = function()
+        for _, ch in ipairs(scroll:GetChildren()) do ch:Destroy() end
+        local q = search.Text:lower()
+        local list = {}
+        for _, pl in ipairs(Players:GetPlayers()) do
+            if q == "" or pl.Name:lower():find(q, 1, true) or pl.DisplayName:lower():find(q, 1, true) then
+                list[#list + 1] = pl
+            end
+        end
+        table.sort(list, function(a, b) return a.Name:lower() < b.Name:lower() end)
+        countLbl.Text = #Players:GetPlayers() .. " pemain  ·  " .. #list .. " tampil"
+        for i, pl in ipairs(list) do
+            local row = new("Frame", {
+                Position = UDim2.fromOffset(0, (i - 1) * 62), Size = UDim2.fromOffset(1086, 56), BackgroundColor3 = COL.CHIP,
+                BackgroundTransparency = 0.6, BorderSizePixel = 0,
+            }, scroll)
+            corner(row, 12)
+            stroke(row, 0.92)
+            avatar(row, 10, 8, 40, pl.UserId, false)
+            txt(row, pl.DisplayName, 62, 9, 400, 20, 14, COL.TEXT, FONT_B)
+            txt(row, "@" .. pl.Name .. ((pl == lp) and "  ·  kamu" or ""), 62, 30, 400, 16, 10, COL.MUTED, FONT)
+            local function act(label, x, fn)
+                local b = btn(row, label, x, 11, 84, 34, { size = 11 })
+                b.MouseButton1Click:Connect(fn)
+            end
+            act("SALIN", 1086 - 12 - 84, function() copyText(pl.Name, "Nama disalin: " .. pl.Name) end)
+            if pl ~= lp then
+                act("BRING", 1086 - 12 - 84 * 2 - 6, function() adminRun("bring " .. pl.Name) end)
+                act("VIEW", 1086 - 12 - 84 * 3 - 12, function() adminRun("view " .. pl.Name) end)
+                act("GOTO", 1086 - 12 - 84 * 4 - 18, function() adminRun("goto " .. pl.Name) end)
+            end
+        end
+        scroll.CanvasSize = UDim2.fromOffset(0, #list * 62)
+    end
+    local sTok = 0
+    track(search:GetPropertyChangedSignal("Text"):Connect(function()
+        sTok = sTok + 1
+        local tok = sTok
+        task.delay(0.15, function() if tok == sTok and gui.Parent then rebuildPlayers() end end)
+    end))
+    track(Players.PlayerAdded:Connect(function() if gui.Parent then task.defer(rebuildPlayers) end end))
+    track(Players.PlayerRemoving:Connect(function() if gui.Parent then task.delay(0.2, rebuildPlayers) end end))
+    rebuildPlayers()
+end
+
+-- dipanggil setTab: muat mesin saat tab Commands atau Players dibuka, segarkan daftar pemain
+adminOnTab = function(name)
+    if name == "Commands" or name == "Players" then ensureAdmin() end
+    if name == "Players" and rebuildPlayers then rebuildPlayers() end
+end
+task.spawn(function()
+    while gui.Parent do
+        task.wait(0.5)
+        if activeTab == "Commands" then
+            for _, f in ipairs(cmdSteppers) do pcall(f) end
+        end
+    end
+end)
+
 -- ---------- Server (Discord) ----------
 
 do
@@ -1229,7 +1743,7 @@ do
         ["EVABUT"] = "Paket tools untuk game Evade. Boost FPS, hapus objek (pohon tanpa hitbox, terrain, rumput, bunga) dan langit jadi warna polos, tab Hitbox dengan preset Pagar, Tiang, dan Cactus, serta tab Keystrokes yang tombolnya bisa diubah ukuran dan dinonaktifkan.",
         ["KABUT CAM"] = "Panel kamera dengan tab CAM (kontrol kamera dan Time Stop), FREECAM (termasuk FOV), PRESETS (simpan preset kamera), dan KEYS (ubah tombol pintasan). Berjalan sendiri, tidak perlu KABUT HUB.",
         ["EMOTE"] = "Menu emote dan animasi tambahan untuk karaktermu, dengan tema warna WARKOP KABUT. Berbasis script Emote dari 7yd7. Dijalankan sendiri, tidak lagi lewat KABUT HUB.",
-        ["ADMIN COMMAND"] = "Admin command lewat command bar (terbang, noclip, teleport, ESP, ubah kecepatan, dan ratusan lainnya) dengan tampilan tema WARKOP KABUT. Berbasis Infinite Yield dari EdgeIY dan tim.",
+        ["ADMIN COMMAND"] = "Mesin admin command (terbang, noclip, teleport, ESP, ubah kecepatan, dan ratusan lainnya) yang dipakai tab Commands dan Players di launcher ini. Dimuat otomatis saat tab dibuka. Berbasis Infinite Yield dari EdgeIY dan tim.",
     }
     local HOWTO = "Tekan JALANKAN di tab Scripts. Saat aktif, tombol jadi MATIKAN dan favorit di Home bisa ditekan lagi untuk mematikan. Bintang = masuk Script Favorit. Script KABUT diambil dari server memakai key kamu (1 key = 1 IP)."
 
@@ -1249,14 +1763,17 @@ do
         d.TextTransparency = 0.25
         d.TextWrapped = true; d.TextYAlignment = Enum.TextYAlignment.Top; d.TextTruncate = Enum.TextTruncate.None
     end
-    for i, sc in ipairs(SCRIPTS) do
+    local INFOLIST = {}
+    for _, sc in ipairs(SCRIPTS) do INFOLIST[#INFOLIST + 1] = sc end
+    INFOLIST[#INFOLIST + 1] = ADMIN
+    for i, sc in ipairs(INFOLIST) do
         if i <= 6 then
             infoCard(i, sc.name:sub(1, 1), sc.name,
                 "Owner: " .. (sc.owner or (sc.id and table.concat(OWNERS, " & ") or "-")) .. (sc.credit and ("  ·  asli: " .. sc.credit) or ""),
                 INFO[sc.name] or (sc.id and "Script dari server WARKOP KABUT." or (sc.note or "Script publik.")))
         end
     end
-    if #SCRIPTS < 6 then infoCard(#SCRIPTS + 1, "i", "Cara Pakai", "Launcher KABUT", HOWTO) end
+    if #INFOLIST < 6 then infoCard(#INFOLIST + 1, "i", "Cara Pakai", "Launcher KABUT", HOWTO) end
 end
 
 -- ---------- Setelan ----------
@@ -1589,6 +2106,7 @@ setTab = function(name)
     end
     currentPage = pages[name]
     if isOpen then playIn(currentPage) end
+    if adminOnTab then adminOnTab(name) end
 end
 
 -- ---------- Login & transisi ----------
