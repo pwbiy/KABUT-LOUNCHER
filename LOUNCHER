@@ -1,5 +1,5 @@
--- KABUT LAUNCHER v3 : 1 key = 1 IP, banyak akun. Script diambil dari server
-local SERVER = "https://kabut-auth.pawbiiy.workers.dev/admin" -- ganti dengan URL Worker kamu
+-- KABUT LAUNCHER v4 : 1 key = 1 IP, banyak akun. Script diambil dari server
+local SERVER = "https://kabut-auth.pawbiiy.workers.dev/admin" -- alamat Worker (tanpa garis miring di akhir)
 local KEYFILE = "kabut_key.txt"
 
 local SCRIPTS = {
@@ -7,8 +7,11 @@ local SCRIPTS = {
     { name = "EVABUT",    id = "evabut" },
 }
 
+local DISCORD_LINK = "https://discord.gg/kabut"
+
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
+local TS = game:GetService("TweenService")
 local HttpService = game:GetService("HttpService")
 local lp = Players.LocalPlayer
 local parent = (gethui and gethui()) or lp:WaitForChild("PlayerGui")
@@ -17,71 +20,114 @@ local old = parent:FindFirstChild("KabutLauncher")
 if old then old:Destroy() end
 
 local COL = {
-    BG = Color3.fromRGB(12, 12, 12), HEAD = Color3.fromRGB(22, 22, 22),
-    ROW = Color3.fromRGB(32, 32, 32), HOVER = Color3.fromRGB(72, 72, 72),
-    TEXT = Color3.fromRGB(235, 235, 235), MUTED = Color3.fromRGB(130, 130, 130),
-    BAD = Color3.fromRGB(235, 100, 100), GOOD = Color3.fromRGB(150, 210, 160),
+    ROW = Color3.fromRGB(24, 24, 24),
+    HEAD = Color3.fromRGB(18, 18, 18),
+    TEXT = Color3.fromRGB(250, 250, 250),
+    MUTED = Color3.fromRGB(140, 140, 140),
+    ACCENT = Color3.fromRGB(210, 210, 210),
+    ACTIVE = Color3.fromRGB(78, 78, 78),
+    BAD = Color3.fromRGB(255, 107, 129),
+    GOOD = Color3.fromRGB(190, 235, 205),
 }
+local F = Enum.Font.GothamMedium
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "KabutLauncher"
 gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
 gui.DisplayOrder = 998
 gui.Parent = parent
 
-local function round(o, r) Instance.new("UICorner", o).CornerRadius = UDim.new(0, r or 6) end
+local function round(o, r) Instance.new("UICorner", o).CornerRadius = UDim.new(0, r or 8) end
+
+local dim = Instance.new("Frame")
+dim.Size = UDim2.fromScale(1, 1)
+dim.BackgroundColor3 = Color3.new(0, 0, 0)
+dim.BackgroundTransparency = 0.55
+dim.BorderSizePixel = 0
+dim.Parent = gui
 
 local card = Instance.new("Frame")
-card.Size = UDim2.fromOffset(300, 200)
+card.Size = UDim2.fromOffset(340, 312)
 card.AnchorPoint = Vector2.new(0.5, 0.5)
 card.Position = UDim2.fromScale(0.5, 0.5)
-card.BackgroundColor3 = COL.BG
+card.BackgroundColor3 = Color3.new(1, 1, 1)
 card.BorderSizePixel = 0
 card.Active = true
-card.Parent = gui
-round(card, 8)
+card.Parent = dim
+round(card, 14)
+do
+    local g = Instance.new("UIGradient", card)
+    g.Color = ColorSequence.new(Color3.fromRGB(24, 24, 24), Color3.fromRGB(5, 5, 5))
+    g.Rotation = 115
+    local st = Instance.new("UIStroke", card)
+    st.Thickness = 1.5
+    st.Color = Color3.new(1, 1, 1)
+    st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    local sg = Instance.new("UIGradient", st)
+    sg.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 170, 170))
+    sg.Rotation = 35
+    pcall(function()
+        TS:Create(sg, TweenInfo.new(7, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), {Rotation = 395}):Play()
+    end)
+    local sc = Instance.new("UIScale", card)
+    sc.Scale = 0.9
+    TS:Create(sc, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+end
 
-local head = Instance.new("Frame")
-head.Size = UDim2.new(1, 0, 0, 40)
-head.BackgroundColor3 = COL.HEAD
-head.BorderSizePixel = 0
-head.Parent = card
-round(head, 8)
+local function label(text, x, y, w, h, size, color, bold, align)
+    local l = Instance.new("TextLabel")
+    l.Size = UDim2.new(w, 0, 0, h)
+    l.Position = UDim2.fromOffset(x, y)
+    l.BackgroundTransparency = 1
+    l.Text = text
+    l.TextColor3 = color
+    l.Font = bold and Enum.Font.GothamBold or F
+    l.TextSize = size
+    l.TextWrapped = true
+    l.TextXAlignment = align or Enum.TextXAlignment.Center
+    l.TextYAlignment = Enum.TextYAlignment.Top
+    l.Parent = card
+    return l
+end
 
-local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, -50, 1, 0)
-title.Position = UDim2.fromOffset(14, 0)
-title.BackgroundTransparency = 1
-title.Text = "KABUT LAUNCHER"
-title.TextColor3 = COL.TEXT
-title.Font = Enum.Font.GothamBold
-title.TextSize = 14
-title.TextXAlignment = Enum.TextXAlignment.Left
-title.Parent = head
-
-local function mkButton(text, parentObj, size, pos, bold)
+local function mkButton(text, parentObj, size, pos, bg, col)
     local b = Instance.new("TextButton")
     b.Size, b.Position = size, pos
-    b.BackgroundColor3 = COL.ROW
+    b.BackgroundColor3 = bg or COL.ROW
     b.Text = text
-    b.TextColor3 = COL.TEXT
-    b.Font = bold and Enum.Font.GothamBold or Enum.Font.Gotham
-    b.TextSize = 13
+    b.TextColor3 = col or COL.TEXT
+    b.Font = F
+    b.TextSize = 12
     b.AutoButtonColor = false
     b.Parent = parentObj
-    round(b, 6)
-    b.MouseEnter:Connect(function() b.BackgroundColor3 = COL.HOVER end)
-    b.MouseLeave:Connect(function() b.BackgroundColor3 = COL.ROW end)
+    round(b, 8)
+    local bs = Instance.new("UIStroke", b)
+    bs.Color = Color3.new(1, 1, 1)
+    bs.Transparency = 1
+    bs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    b.MouseEnter:Connect(function() bs.Transparency = 0.2 end)
+    b.MouseLeave:Connect(function() bs.Transparency = 1 end)
     return b
 end
 
-local close = mkButton("X", head, UDim2.fromOffset(28, 28), UDim2.new(1, -34, 0, 6), true)
-close.TextSize = 12
+local title = label("KABUT LAUNCHER", 14, 14, 1, 24, 20, COL.ACCENT, true)
+title.Size = UDim2.new(1, -28, 0, 24)
+local sub = label("PREMIUM ACCESS", 14, 40, 1, 16, 11, COL.MUTED, true)
+sub.Size = UDim2.new(1, -28, 0, 16)
+
+local close = mkButton("X", card, UDim2.fromOffset(26, 26), UDim2.new(1, -36, 0, 10), COL.ROW, COL.ACCENT)
+close.TextSize = 11
 close.MouseButton1Click:Connect(function() gui:Destroy() end)
 
-do -- drag
+do -- drag (geser lewat bagian atas kartu)
     local dragging, start, startPos
-    head.InputBegan:Connect(function(i)
+    local grip = Instance.new("Frame")
+    grip.Size = UDim2.new(1, -50, 0, 56)
+    grip.BackgroundTransparency = 1
+    grip.ZIndex = 0
+    grip.Parent = card
+    grip.InputBegan:Connect(function(i)
         if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
             dragging, start, startPos = true, i.Position, card.Position
         end
@@ -101,10 +147,10 @@ end
 
 local status = Instance.new("TextLabel")
 status.Size = UDim2.new(1, -28, 0, 30)
-status.Position = UDim2.new(0, 14, 1, -36)
+status.Position = UDim2.new(0, 14, 1, -38)
 status.BackgroundTransparency = 1
 status.TextColor3 = COL.MUTED
-status.Font = Enum.Font.Gotham
+status.Font = F
 status.TextSize = 11
 status.TextWrapped = true
 status.Parent = card
@@ -117,8 +163,8 @@ local function call(path, extra)
 end
 
 local login = Instance.new("Frame")
-login.Size = UDim2.new(1, 0, 1, -40)
-login.Position = UDim2.fromOffset(0, 40)
+login.Size = UDim2.new(1, 0, 1, -110)
+login.Position = UDim2.fromOffset(0, 66)
 login.BackgroundTransparency = 1
 login.Parent = card
 
@@ -130,20 +176,57 @@ menu.Visible = false
 menu.Parent = card
 
 local keyBox = Instance.new("TextBox")
-keyBox.Size = UDim2.new(1, -28, 0, 32)
-keyBox.Position = UDim2.fromOffset(14, 14)
+keyBox.Size = UDim2.new(1, -28, 0, 34)
+keyBox.Position = UDim2.fromOffset(14, 20)
 keyBox.BackgroundColor3 = COL.ROW
 keyBox.PlaceholderText = "Masukkan key kamu"
 keyBox.Text = ""
 keyBox.TextColor3 = COL.TEXT
 keyBox.PlaceholderColor3 = COL.MUTED
-keyBox.Font = Enum.Font.Gotham
-keyBox.TextSize = 13
+keyBox.Font = F
+keyBox.TextSize = 12
 keyBox.ClearTextOnFocus = false
 keyBox.Parent = login
-round(keyBox, 6)
+round(keyBox, 8)
+do
+    local ks = Instance.new("UIStroke", keyBox)
+    ks.Color = Color3.fromRGB(62, 62, 62)
+    ks.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    keyBox.Focused:Connect(function() ks.Color = Color3.fromRGB(170, 170, 170) end)
+    keyBox.FocusLost:Connect(function() ks.Color = Color3.fromRGB(62, 62, 62) end)
+end
 
-local enter = mkButton("MASUK", login, UDim2.new(1, -28, 0, 34), UDim2.fromOffset(14, 56), true)
+local enter = mkButton("MASUK", login, UDim2.new(1, -28, 0, 34), UDim2.fromOffset(14, 66), COL.ACTIVE, COL.TEXT)
+
+local dcLabel = Instance.new("TextLabel")
+dcLabel.Size = UDim2.new(1, -28, 0, 14)
+dcLabel.Position = UDim2.fromOffset(14, 110)
+dcLabel.BackgroundTransparency = 1
+dcLabel.Text = "Belum punya key?"
+dcLabel.TextColor3 = COL.MUTED
+dcLabel.Font = F
+dcLabel.TextSize = 11
+dcLabel.TextXAlignment = Enum.TextXAlignment.Center
+dcLabel.Parent = login
+
+local dcBtn = mkButton("GABUNG DISCORD", login, UDim2.new(1, -28, 0, 30), UDim2.fromOffset(14, 128), COL.ROW, COL.ACCENT)
+dcBtn.TextSize = 11
+dcBtn.MouseButton1Click:Connect(function()
+    local ok = false
+    if type(setclipboard) == "function" then
+        ok = pcall(setclipboard, DISCORD_LINK)
+    elseif type(toclipboard) == "function" then
+        ok = pcall(toclipboard, DISCORD_LINK)
+    end
+    if ok then
+        dcBtn.Text = "LINK DISALIN!"
+        task.delay(1.5, function()
+            if dcBtn.Parent then dcBtn.Text = "GABUNG DISCORD" end
+        end)
+    else
+        say(DISCORD_LINK, COL.ACCENT)
+    end
+end)
 
 local function showMenu()
     login.Visible = false
@@ -183,10 +266,14 @@ local function tryLogin(k, save)
     say(errMsg(code), COL.BAD)
 end
 enter.MouseButton1Click:Connect(function() tryLogin(keyBox.Text, true) end)
+keyBox.FocusLost:Connect(function(enterPressed)
+    if enterPressed then tryLogin(keyBox.Text, true) end
+end)
 
 local busy = false
 for i, s in ipairs(SCRIPTS) do
-    local b = mkButton(s.name, menu, UDim2.new(1, -28, 0, 38), UDim2.fromOffset(14, 10 + (i - 1) * 46), true)
+    local b = mkButton(s.name, menu, UDim2.new(1, -28, 0, 38), UDim2.fromOffset(14, 14 + (i - 1) * 46), COL.ACTIVE, COL.TEXT)
+    b.TextSize = 13
     b.MouseButton1Click:Connect(function()
         if busy then return end
         busy = true
