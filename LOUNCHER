@@ -6,14 +6,16 @@ local KEYFILE = "kabut_key.txt"
 local SETTINGS_FILE = "kabut_settings.txt"
 
 -- id = diambil dari server Worker kamu (/s?s=id). url = diambil langsung dari link publik.
--- Pastikan semua id (kabut, evabut, kabutcam, emote, iy) sama dengan SCRIPT_FILES di Worker.
+-- Pastikan semua id (kabut, evabut, kabutcam, emote, admin) sama dengan SCRIPT_FILES di Worker.
 -- owner (opsional) = nama owner yang tampil di kartu Info Script; kalau kosong dipakai daftar OWNERS.
+-- stop (opsional) = nama fungsi pembersih global (getgenv) yang dibuat script itu sendiri.
+-- Tombol MATIKAN memanggilnya, jadi koneksi, loop, dan efek script ikut dibersihkan oleh script-nya.
 local SCRIPTS = {
-    { name = "KABUT HUB",      id = "kabut" },
-    { name = "EVABUT",         id = "evabut" },
-    { name = "KABUT CAM",      id = "kabutcam" },
-    { name = "EMOTE",          id = "emote" },
-    { name = "INFINITE YIELD", id = "iy", owner = "EdgeIY", note = "Diambil dari server (asli: EdgeIY)" },
+    { name = "KABUT HUB",      id = "kabut",    stop = { "KabutCleanup" } },
+    { name = "EVABUT",         id = "evabut",   stop = { "KabutFPSBoost_Destroy" } },
+    { name = "KABUT CAM",      id = "kabutcam", stop = { "KabutCamCleanup" } },
+    { name = "EMOTE",          id = "emote", credit = "7yd7", stop = { "KabutEmoteCleanup" } },
+    { name = "ADMIN COMMAND",  id = "admin", credit = "EdgeIY", stop = { "KabutAdminCleanup" } },
 }
 
 local DISCORD_LINK = "https://discord.gg/kabut"
@@ -518,6 +520,7 @@ local function runScript(s)
             local finished, runErr = false, nil
             local rec = { guis = {}, launched = true }
             local seen, watchConns = {}, {}
+            rec.conns = watchConns
             RUN[s.name] = rec
             local function watch(container)
                 if not container or seen[container] then return end
@@ -539,7 +542,7 @@ local function runScript(s)
                 for _, c in ipairs(watchConns) do pcall(function() c:Disconnect() end) end
             end)
             refreshStatus(s.name)
-            task.spawn(function()
+            rec.thread = task.spawn(function()
                 local okRun, e = pcall(fn)
                 finished = true
                 if not okRun then
@@ -550,10 +553,9 @@ local function runScript(s)
             local t0 = os.clock()
             while not finished and os.clock() - t0 < 2 do task.wait(0.05) end
             if runErr == nil then
-                -- launcher tidak ditutup, cukup diminimize (tombol K / tombol toggle membukanya lagi)
+                -- launcher tetap terbuka (tidak ditutup dan tidak diminimize)
                 scriptBusy = false
                 say(s.name .. " berjalan.", COL.GOOD)
-                setOpen(false)
                 return
             end
             RUN[s.name] = nil
@@ -565,6 +567,47 @@ local function runScript(s)
         end
     end
     scriptBusy = false
+end
+
+-- Matikan script: panggil pembersih bawaan script (s.stop) kalau ada, lalu hapus GUI-nya
+-- dan hentikan thread utamanya. Script tanpa pembersih (EMOTE, Infinite Yield) hanya
+-- bisa ditutup GUI-nya; efek lainnya baru hilang kalau kamu rejoin.
+local function stopScript(s)
+    local r = RUN[s.name]
+    if not r then return end
+    -- 1) minta script membersihkan dirinya sendiri (fungsi pembersih bawaan script)
+    local env = (getgenv and getgenv()) or _G
+    local cleaned = false
+    for _, key in ipairs(s.stop or {}) do
+        local f = env[key]
+        if type(f) == "function" then
+            local okC, errC = pcall(f)
+            if okC then cleaned = true else warn("[KABUT] pembersih " .. key .. ": " .. tostring(errC)) end
+        end
+    end
+    -- 2) sisa GUI dan thread yang masih ada dihapus dari sini
+    local hadGui = false
+    for _, g in ipairs(r.guis) do
+        if g.Parent then
+            hadGui = true
+            pcall(function() g:Destroy() end)
+        end
+    end
+    if r.thread then pcall(function() task.cancel(r.thread) end) end
+    for _, c in ipairs(r.conns or {}) do pcall(function() c:Disconnect() end) end
+    RUN[s.name] = nil
+    refreshStatus(s.name)
+    if cleaned then
+        say(s.name .. " dimatikan dan dibersihkan.", COL.MUTED)
+    elseif hadGui then
+        say(s.name .. " dimatikan (GUI dihapus; efek lain mungkin masih ada).", COL.MUTED)
+    else
+        say(s.name .. " ditandai mati, tapi tidak ada GUI terdeteksi; efek script mungkin masih aktif.", COL.MUTED)
+    end
+end
+
+local function toggleScript(s)
+    if isActive(s) then stopScript(s) else runScript(s) end
 end
 
 -- ---------- Favorit ----------
@@ -916,7 +959,7 @@ do -- Script favorit (isi mengikuti bintang di tab Scripts)
                     { size = 12, color = COL.TEXT, radius = 12 })
                 b.TextWrapped = true
                 new("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4) }, b)
-                b.MouseButton1Click:Connect(function() runScript(sc) end)
+                b.MouseButton1Click:Connect(function() toggleScript(sc) end)
                 local dot = new("Frame", {
                     AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 8),
                     Size = UDim2.fromOffset(8, 8), BorderSizePixel = 0, Visible = false,
@@ -1133,7 +1176,11 @@ do
         txt(c, s.note or "Diambil langsung dari server", 80, 42, 260, 16, 11, COL.MUTED, FONT)
         mkStar(c, 550 - 18 - 120 - 8 - 40, 24, 40, 34, s)
         local run = btn(c, "JALANKAN", 550 - 18 - 120, 24, 120, 34, { bg = COL.ACCENT, trans = 0, color = COL.DARK, size = 11 })
-        run.MouseButton1Click:Connect(function() runScript(s) end)
+        run.MouseButton1Click:Connect(function() toggleScript(s) end)
+        addStatus(s, run, function(on)
+            run.Text = on and "MATIKAN" or "JALANKAN"
+            run.BackgroundColor3 = on and COL.BAD or COL.ACCENT
+        end)
     end
 end
 
@@ -1181,10 +1228,10 @@ do
         ["KABUT HUB"] = "Hub avatar visual (LARP) dengan 4 tab: AVATAR (aksesori, kepala, badan, pakaian beserta preset), FRIENDS, COPY (salin avatar pemain lain dan ID outfit), dan SETTINGS (tema warna, ukuran dan posisi UI, simpan otomatis).",
         ["EVABUT"] = "Paket tools untuk game Evade. Boost FPS, hapus objek (pohon tanpa hitbox, terrain, rumput, bunga) dan langit jadi warna polos, tab Hitbox dengan preset Pagar, Tiang, dan Cactus, serta tab Keystrokes yang tombolnya bisa diubah ukuran dan dinonaktifkan.",
         ["KABUT CAM"] = "Panel kamera dengan tab CAM (kontrol kamera dan Time Stop), FREECAM (termasuk FOV), PRESETS (simpan preset kamera), dan KEYS (ubah tombol pintasan). Berjalan sendiri, tidak perlu KABUT HUB.",
-        ["EMOTE"] = "Emote & Animation dari 7yd7 (GitHub): menu emote dan animasi tambahan untuk karaktermu. Dijalankan sendiri, tidak lagi lewat KABUT HUB.",
-        ["INFINITE YIELD"] = "Admin command populer dari GitHub (EdgeIY). Menyediakan ratusan perintah lewat command bar, seperti terbang, noclip, teleport, dan ubah kecepatan. Ini script publik, bukan buatan tim KABUT.",
+        ["EMOTE"] = "Menu emote dan animasi tambahan untuk karaktermu, dengan tema warna WARKOP KABUT. Berbasis script Emote dari 7yd7. Dijalankan sendiri, tidak lagi lewat KABUT HUB.",
+        ["ADMIN COMMAND"] = "Admin command lewat command bar (terbang, noclip, teleport, ESP, ubah kecepatan, dan ratusan lainnya) dengan tampilan tema WARKOP KABUT. Berbasis Infinite Yield dari EdgeIY dan tim.",
     }
-    local HOWTO = "Buka tab Scripts lalu tekan JALANKAN. Tekan bintang untuk memasukkan script ke kartu Script Favorit di Home agar bisa dijalankan sekali klik. Script KABUT diambil dari server memakai key kamu (1 key = 1 IP)."
+    local HOWTO = "Tekan JALANKAN di tab Scripts. Saat aktif, tombol jadi MATIKAN dan favorit di Home bisa ditekan lagi untuk mematikan. Bintang = masuk Script Favorit. Script KABUT diambil dari server memakai key kamu (1 key = 1 IP)."
 
     local CW, CH, GX, GY = 362, 169, 17, 16
     local function infoCard(i, letter, name, ownerText, desc)
@@ -1205,7 +1252,7 @@ do
     for i, sc in ipairs(SCRIPTS) do
         if i <= 6 then
             infoCard(i, sc.name:sub(1, 1), sc.name,
-                "Owner: " .. (sc.owner or (sc.id and table.concat(OWNERS, " & ") or "EdgeIY")) .. (sc.name == "EMOTE" and "  ·  asli: 7yd7" or ""),
+                "Owner: " .. (sc.owner or (sc.id and table.concat(OWNERS, " & ") or "-")) .. (sc.credit and ("  ·  asli: " .. sc.credit) or ""),
                 INFO[sc.name] or (sc.id and "Script dari server WARKOP KABUT." or (sc.note or "Script publik.")))
         end
     end
