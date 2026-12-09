@@ -1642,6 +1642,52 @@ do -- ===== halaman Commands =====
     rebuildCmdList()
 end
 
+-- Aksi pemain bawaan launcher (tidak butuh mesin command)
+local function charParts(pl)
+    local ch = pl and pl.Character
+    return ch and ch:FindFirstChild("HumanoidRootPart"), ch and ch:FindFirstChildOfClass("Humanoid")
+end
+local viewingPl
+local function nativeGoto(pl)
+    local tr = charParts(pl)
+    local mr = charParts(lp)
+    if tr and mr then
+        mr.CFrame = tr.CFrame * CFrame.new(0, 0, 3)
+        say("Pindah ke " .. pl.Name, COL.GOOD)
+    else
+        say("Karakter belum siap.", COL.BAD)
+    end
+end
+local function nativeBring(pl)
+    local tr = charParts(pl)
+    local mr = charParts(lp)
+    if tr and mr then
+        tr.CFrame = mr.CFrame * CFrame.new(0, 0, -4)
+        say("BRING dikirim (mungkin hanya terlihat di layarmu).", COL.MUTED)
+    else
+        say("Karakter belum siap.", COL.BAD)
+    end
+end
+local function nativeView(pl)
+    local cam = workspace.CurrentCamera
+    if not cam then return end
+    if viewingPl == pl then
+        local _, myHum = charParts(lp)
+        if myHum then cam.CameraSubject = myHum end
+        viewingPl = nil
+        say("Kamera kembali ke kamu.", COL.MUTED)
+        return
+    end
+    local _, hum = charParts(pl)
+    if hum then
+        cam.CameraSubject = hum
+        viewingPl = pl
+        say("Melihat " .. pl.Name .. " (klik VIEW lagi untuk kembali).", COL.GOOD)
+    else
+        say("Karakter belum siap.", COL.BAD)
+    end
+end
+
 local rebuildPlayers
 do -- ===== halaman Players =====
     local p = pages.Players
@@ -1680,9 +1726,9 @@ do -- ===== halaman Players =====
             end
             act("SALIN", 1086 - 12 - 84, function() copyText(pl.Name, "Nama disalin: " .. pl.Name) end)
             if pl ~= lp then
-                act("BRING", 1086 - 12 - 84 * 2 - 6, function() adminRun("bring " .. pl.Name) end)
-                act("VIEW", 1086 - 12 - 84 * 3 - 12, function() adminRun("view " .. pl.Name) end)
-                act("GOTO", 1086 - 12 - 84 * 4 - 18, function() adminRun("goto " .. pl.Name) end)
+                act("BRING", 1086 - 12 - 84 * 2 - 6, function() nativeBring(pl) end)
+                act("VIEW", 1086 - 12 - 84 * 3 - 12, function() nativeView(pl) end)
+                act("GOTO", 1086 - 12 - 84 * 4 - 18, function() nativeGoto(pl) end)
             end
         end
         scroll.CanvasSize = UDim2.fromOffset(0, #list * 62)
@@ -1700,7 +1746,7 @@ end
 
 -- dipanggil setTab: muat mesin saat tab Commands atau Players dibuka, segarkan daftar pemain
 adminOnTab = function(name)
-    if name == "Commands" or name == "Players" then ensureAdmin() end
+    if name == "Commands" then ensureAdmin() end
     if name == "Players" and rebuildPlayers then rebuildPlayers() end
 end
 task.spawn(function()
