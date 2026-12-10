@@ -1401,8 +1401,8 @@ function _K.pill(x, w, text)
 end
 _K.execName = "Executor"
 pcall(function() if identifyexecutor then _K.execName = tostring((identifyexecutor())) end end)
-_K.pill(988, 104, _K.execName)
-local clockLbl = _K.pill(1102, 138, "--:--")
+_K.pill(914, 104, _K.execName)
+local clockLbl = _K.pill(1028, 138, "--:--")
 
 -- left sidebar
 local rail = new("Frame", {
@@ -1553,7 +1553,7 @@ for i, n in ipairs(TABS) do
     b.MouseLeave:Connect(function() if activeTab ~= n then dockColor(COL.MUTED, 0.2) end end)
 end
 -- Minimize sits in the header, right next to the executor info pill (same height as the pills)
-_K.miniBtn = btn(chrome, "Min", 752, 30, 64, 38, { size = 11, bg = COL.DARK, trans = 0.12, color = COL.MUTED })
+_K.miniBtn = btn(chrome, "Min", 1176, 30, 64, 38, { size = 11, bg = COL.DARK, trans = 0.12, color = COL.MUTED })
 do -- logo on the minimize button (the "Min" text stays as fallback until the logo has loaded)
     local miniLogo = new("ImageLabel", {
         AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
@@ -1577,22 +1577,32 @@ do
 do
 -- K button (header): moves the dock between the left sidebar and a bottom pill
 local kBtn = btn(chrome, "", 32, 26, 72, 44, { size = 22, bg = COL.DARK, trans = 0.12, color = COL.ACCENT })
-FX.hdrRight[#FX.hdrRight + 1] = { _K.miniBtn, 752, 30 }
+FX.hdrRight[#FX.hdrRight + 1] = { _K.miniBtn, 1176, 30 }
 -- AFK CINEMATIC: an ON / OFF button plus a box for the idle time in seconds (logic is further below)
 _K.AFK = {}
-_K.afkBtn = btn(chrome, "AFK OFF", 826, 30, 72, 38, { size = 11, bg = COL.DARK, trans = 0.12, color = COL.MUTED })
-FX.hdrRight[#FX.hdrRight + 1] = { _K.afkBtn, 826, 30 }
+_K.afkBtn = btn(chrome, "AFK OFF", 752, 30, 72, 38, { size = 11, bg = COL.DARK, trans = 0.12, color = COL.MUTED })
+FX.hdrRight[#FX.hdrRight + 1] = { _K.afkBtn, 752, 30 }
 _K.afkBox = new("TextBox", {
-    Position = UDim2.fromOffset(908, 30), Size = UDim2.fromOffset(70, 38),
+    Position = UDim2.fromOffset(834, 30), Size = UDim2.fromOffset(70, 38),
     BackgroundColor3 = COL.DARK, BackgroundTransparency = 0.12, BorderSizePixel = 0,
     Text = tostring(SETTINGS.afkSeconds), PlaceholderText = "sec", PlaceholderColor3 = COL.MUTED,
     TextColor3 = COL.MUTED, Font = FONT_B, TextSize = 12, ClearTextOnFocus = false,
-    TextEditable = false, TextXAlignment = Enum.TextXAlignment.Center,
+    TextEditable = true, Active = true, Selectable = true, TextXAlignment = Enum.TextXAlignment.Center,
 }, chrome)
+pcall(function() _K.afkBox.MultiLine = false end)
+-- mobile: a transparent button on top of the box opens the on-screen keyboard directly (CaptureFocus is more
+-- reliable than a plain tap on a TextBox inside a scaled / animated header)
+_K.afkBoxTap = new("TextButton", {
+    Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", AutoButtonColor = false,
+    BorderSizePixel = 0, ZIndex = 5,
+}, _K.afkBox)
+_K.afkBoxTap.Activated:Connect(function()
+    if not _K.afkBox:IsFocused() then _K.afkBox:CaptureFocus() end
+end)
 corner(_K.afkBox, 10)
 _K.afkBoxStroke = stroke(_K.afkBox, 0.86)
 FX.shadow(_K.afkBox, 10, 0.9)
-FX.hdrRight[#FX.hdrRight + 1] = { _K.afkBox, 908, 30 }
+FX.hdrRight[#FX.hdrRight + 1] = { _K.afkBox, 834, 30 }
 do -- swap icon (two opposite arrows), drawn from shapes like the dock icons; follows the button's TextColor3
     local holder = new("Frame", {
         AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
@@ -5485,7 +5495,7 @@ end))
 
 -- ---------- AFK CINEMATIC button ----------
 -- The button is a plain ON / OFF switch. The box next to it holds the idle time in seconds: type any number you like,
--- the maximum is 1000 (typing 2000 turns into 1000 by itself). The box can only be edited while the button is ON.
+-- the maximum is 1000 (typing 2000 turns into 1000 by itself). The box can be edited at any time (also on mobile).
 --   ON  = after that many seconds WITHOUT MOVING the avatar, the game UI slides away (same animation as when the
 --         launcher opens) and the cinematic camera starts.
 --   The ONLY thing that ends AFK mode is the avatar moving (walking with keyboard or joystick). Mouse, camera, clicks,
@@ -5504,9 +5514,9 @@ do
         b.TextColor3 = on and COL.ACCENT or COL.MUTED
         b.BackgroundColor3 = on and COL.ACCENT or COL.DARK
         b.BackgroundTransparency = on and 0.8 or 0.12
-        box.TextEditable = on
+        box.TextEditable = true -- always typeable (also on mobile); the value is used while AFK is ON
         box.TextColor3 = on and COL.TEXT or COL.MUTED
-        box.TextTransparency = on and 0 or 0.45
+        box.TextTransparency = on and 0 or 0.3
         boxStroke.Color = on and COL.ACCENT or Color3.new(1, 1, 1)
         boxStroke.Transparency = on and 0.5 or 0.86
     end
@@ -5523,7 +5533,7 @@ do
             say("Maximum is " .. MAXSEC .. " seconds.", COL.MUTED)
         end
     end))
-    track(box.FocusLost:Connect(function()
+    track(box.FocusLost:Connect(function(enterPressed)
         local n = tonumber(box.Text)
         if n then SETTINGS.afkSeconds = math.clamp(math.floor(n + 0.5), 1, MAXSEC) end -- empty / invalid: keep the old value
         box.Text = tostring(SETTINGS.afkSeconds)
