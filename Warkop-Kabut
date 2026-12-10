@@ -225,51 +225,21 @@ end
 if SETTINGS.afkStep ~= nil then
     local old = SETTINGS.afkStep
     SETTINGS.afkStep = nil
-
     if old == "ON" then
-        SETTINGS.afkOn = true
-        SETTINGS.afkSeconds = 5
+        SETTINGS.afkOn, SETTINGS.afkSeconds = true, 30
     elseif tonumber(old) then
-        SETTINGS.afkOn = true
-        SETTINGS.afkSeconds = tonumber(old)
+        SETTINGS.afkOn, SETTINGS.afkSeconds = true, tonumber(old)
     else
-        SETTINGS.afkOn = true
+        SETTINGS.afkOn = false
     end
 end
-
 SETTINGS.afkOn = SETTINGS.afkOn == true
-
-SETTINGS.afkSeconds = math.clamp(
-    math.floor((tonumber(SETTINGS.afkSeconds) or 10) + 0.5),
-    1,
-    1000
-)
-
--- ===== TOGGLE KEYCODE =====
+SETTINGS.afkSeconds = math.clamp(math.floor((tonumber(SETTINGS.afkSeconds) or 10) + 0.5), 1, 1000)
 
 function _K.toggleKeycode()
-    local ok, code = pcall(function()
-        return Enum.KeyCode[SETTINGS.toggleKey]
-    end)
-
-    if ok and code then
-        return code
-    end
-
+    local ok, code = pcall(function() return Enum.KeyCode[SETTINGS.toggleKey] end)
+    if ok and code then return code end
     return Enum.KeyCode.Insert
-end
-
--- ===== MOBILE SUPPORT =====
-
-local UserInputService = game:GetService("UserInputService")
-
-_K.isMobile = UserInputService.TouchEnabled
-
--- Keyboard input (PC)
-_K.toggleInput = function(input)
-    if input.KeyCode == _K.toggleKeycode() then
-        -- ใส่ฟังก์ชัน Toggle UI เดิมของคุณตรงนี้
-    end
 end
 
 -- ---------- Helper UI ----------
