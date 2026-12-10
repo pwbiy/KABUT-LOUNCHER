@@ -233,7 +233,7 @@ if SETTINGS.afkStep ~= nil then
         SETTINGS.afkOn = true
         SETTINGS.afkSeconds = tonumber(old)
     else
-        SETTINGS.afkOn = false
+        SETTINGS.afkOn = true
     end
 end
 
