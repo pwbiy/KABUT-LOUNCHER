@@ -776,6 +776,7 @@ function _K.playIn(page, base, near)
     page.token = page.token + 1
     local tok = page.token
     page.frame.Visible = true
+    if page.onIn then pcall(page.onIn, base) end
     local n = #page.cards
     local step = math.min(near and 0.03 or 0.045, 0.45 / math.max(n, 1))
     local drop = near and 36 or (dropDist() + 150)
@@ -805,6 +806,7 @@ end
 -- reverse order: the last card drops first, then continues back to the first. Returns the total duration (seconds).
 function _K.dropPage(page, step)
     if not page then return 0 end
+    if page.onOut then pcall(page.onOut) end
     stopSlide(page)
     page.token = page.token + 1
     local tok = page.token
@@ -822,6 +824,7 @@ function _K.dropPage(page, step)
 end
 function _K.playOut(page)
     if not page then return end
+    if page.onOut then pcall(page.onOut) end
     stopSlide(page)
     page.token = page.token + 1
     local tok = page.token
@@ -856,9 +859,18 @@ function _K.slideVec(sign, vdist)
     return UDim2.fromOffset(0, sign * vdist)
 end
 
+-- FIX: cards are no longer clipped while switching tabs (a hard cut line appeared just below the header).
+-- They now slide in/out across the full screen. The header and dock (chrome, ZIndex 200) stay above the cards,
+-- so cards pass underneath them instead of being chopped.
+function _K.clipFor(page, seconds)
+    page.clipTok = (page.clipTok or 0) + 1
+    page.clip.ClipsDescendants = false
+end
+
 -- old cards exit in sequence. Returns the total duration (seconds).
 function _K.slideOut(page, dir)
     if not page then return 0 end
+    if page.onOut then pcall(page.onOut) end
     stopSlide(page)
     page.token = page.token + 1
     local tok = page.token
@@ -877,6 +889,7 @@ function _K.slideOut(page, dir)
         end)
     end
     local total = math.max(n - 1, 0) * step + _K.OUT_TIME
+    _K.clipFor(page, total + 0.03)
     task.delay(total + 0.03, function()
         if page.token == tok then page.frame.Visible = false end
     end)
@@ -890,9 +903,11 @@ function _K.slideIn(page, dir, base)
     page.token = page.token + 1
     local tok = page.token
     page.frame.Visible = true
+    if page.onIn then pcall(page.onIn, base) end
     local n = #page.cards
     local step = math.min(_K.IN_STEP, 0.45 / math.max(n, 1))
     local dist = dropDist() + 150
+    _K.clipFor(page, base + n * step + 0.62)
     for i, c in ipairs(page.cards) do
         cancelCard(c)
         c.g.Visible = false
@@ -931,11 +946,53 @@ local dashFrame = new("Frame", {
     Visible = false,
 }, root)
 local TABS = { "Home", "Scripts", "Commands", "Players", "Server", "Settings" }
-_K.TABLABEL = { Home = "Home", Scripts = "Scripts", Commands = "Commands", Players = "Players", Server = "Server", Settings = "Settings" }
+_K.TABLABEL = { Home = "Home", Scripts = "Scripts", Commands = "Commands", Players = "Players", Server = "Information", Settings = "Settings" }
 local pages = {}
 local TABIDX = {}
 for i, n in ipairs(TABS) do TABIDX[n] = i end
-for _, n in ipairs(TABS) do pages[n] = _K.newPage(dashFrame) end
+
+-- ---------- Full-screen edge fade ----------
+-- Cards that slide across the screen dissolve softly at all four SCREEN edges (top, bottom, left, right), the same idea as the
+-- soft fade of the Information list, but for the whole screen. The pages live in two nested CanvasGroups that cover the whole
+-- screen (not just the 1280x688 canvas): the outer one fades top/bottom, the inner one fades left/right. The dock, header and
+-- sidebar are NOT inside them, so they stay sharp. Set _K.EDGE_FADE = false to turn the effect off completely.
+_K.EDGE_FADE = false
+_K.EDGE_BAND = 44 -- width of the fade band in screen pixels
+_K.pagesParent = dashFrame
+if _K.EDGE_FADE then
+    local okFx = pcall(function()
+        local gv = new("CanvasGroup", { Name = "EdgeFadeV", BackgroundTransparency = 1, BorderSizePixel = 0 }, dashFrame)
+        local gh = new("CanvasGroup", { Name = "EdgeFadeH", BackgroundTransparency = 1, BorderSizePixel = 0,
+            Size = UDim2.fromScale(1, 1) }, gv)
+        local origin = new("Frame", { Name = "PagesOrigin", BackgroundTransparency = 1, BorderSizePixel = 0,
+            Size = UDim2.fromOffset(1280, 688) }, gh) -- keeps the page coordinates identical to dashFrame's
+        local uiV = new("UIGradient", { Rotation = 90 }, gv)
+        local uiH = new("UIGradient", { Rotation = 0 }, gh)
+        local function seq(f)
+            f = math.clamp(f, 0.001, 0.4)
+            return NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(f, 0),
+                NumberSequenceKeypoint.new(1 - f, 0), NumberSequenceKeypoint.new(1, 1),
+            })
+        end
+        function _K.edgeFit()
+            local sz, sc = ui.AbsoluteSize, math.max(_K.fit.Scale, 0.1)
+            if sz.X <= 0 or sz.Y <= 0 then return end
+            local w, h = sz.X / sc, sz.Y / sc                 -- the whole screen in canvas units
+            local ox, oy = 640 - w / 2, 344 - h / 2           -- screen top-left in dashFrame coordinates
+            gv.Position, gv.Size = UDim2.fromOffset(ox, oy), UDim2.fromOffset(w, h)
+            origin.Position = UDim2.fromOffset(-ox, -oy)
+            uiV.Transparency = seq(_K.EDGE_BAND / sz.Y)
+            uiH.Transparency = seq(_K.EDGE_BAND / sz.X)
+        end
+        _K.edgeFit()
+        track(ui:GetPropertyChangedSignal("AbsoluteSize"):Connect(_K.edgeFit))
+        track(_K.fit:GetPropertyChangedSignal("Scale"):Connect(_K.edgeFit))
+        _K.pagesParent = origin
+    end)
+    if not okFx then _K.EDGE_FADE = false end -- a failure here must never break the launcher: fall back to the normal layout
+end
+for _, n in ipairs(TABS) do pages[n] = _K.newPage(_K.pagesParent) end
 
 -- ---------- Pop-up notifications (top of screen, with a cooldown bar) ----------
 -- Uses its own ScreenGui, so notifications stay visible even when the launcher is hidden or minimized.
@@ -1406,10 +1463,14 @@ function _K.buildIcon(kind, parent)
         }, ic)
     elseif kind == "Players" then
         box(9, 3, 10, 10, 5); box(5, 15, 18, 9, 4)
-    elseif kind == "Server" then
-        box(3, 4, 22, 9, 3); box(3, 15, 22, 9, 3)
-        box(19, 6.5, 4, 4, 2, 0, true); box(19, 17.5, 4, 4, 2, 0, true)
-        box(6, 7.5, 8, 2, 1, 0, true); box(6, 18.5, 8, 2, 1, 0, true)
+    elseif kind == "Server" then -- Information icon: ring with an "i"
+        local ring = new("Frame", {
+            Position = UDim2.fromOffset(3, 3), Size = UDim2.fromOffset(22, 22), BackgroundTransparency = 1, BorderSizePixel = 0,
+        }, ic)
+        corner(ring, 11)
+        strokes[#strokes + 1] = stroke(ring, 0, 2, COL.MUTED)
+        box(12.5, 7, 3, 3, 2)               -- dot of the "i"
+        box(12.5, 12, 3, 9, 1)              -- stem of the "i"
     else -- Settings (gear icon)
         box(6, 6, 16, 16, 3); box(6, 6, 16, 16, 3, 45)
         box(10, 10, 8, 8, 4, 0, true)
@@ -1476,8 +1537,20 @@ for i, n in ipairs(TABS) do
     end)
     b.MouseLeave:Connect(_K.hideDockTip)
     b.MouseButton1Click:Connect(function() _K.setTab(n) end)
-    b.MouseEnter:Connect(function() if activeTab ~= n then tween(b, 0.2, { TextColor3 = COL.TEXT }) end end)
-    b.MouseLeave:Connect(function() if activeTab ~= n then tween(b, 0.2, { TextColor3 = COL.MUTED }) end end)
+    -- FIX: the hover tween kept running after the tab was clicked (on touch, hover and click fire almost at once),
+    -- so it finished after setTab and turned the active tab white instead of the accent color.
+    -- Now the hover tween is a single handle that setTab cancels before it sets the final color.
+    local hoverTw
+    local function dockColor(col, t)
+        if hoverTw then hoverTw:Cancel(); hoverTw = nil end
+        if not SETTINGS.animations then b.TextColor3 = col return end
+        hoverTw = TS:Create(b, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { TextColor3 = col })
+        hoverTw:Play()
+    end
+    _K.dockCancel = _K.dockCancel or {}
+    _K.dockCancel[n] = function() if hoverTw then hoverTw:Cancel(); hoverTw = nil end end
+    b.MouseEnter:Connect(function() if activeTab ~= n then dockColor(COL.TEXT, 0.2) end end)
+    b.MouseLeave:Connect(function() if activeTab ~= n then dockColor(COL.MUTED, 0.2) end end)
 end
 -- Minimize sits in the header, right next to the executor info pill (same height as the pills)
 _K.miniBtn = btn(chrome, "Min", 752, 30, 64, 38, { size = 11, bg = COL.DARK, trans = 0.12, color = COL.MUTED })
@@ -1577,7 +1650,12 @@ function _K.dockPlan()
     end
     local x = 10
     for _, n in ipairs(TABS) do
-        local w = (n == activeTab) and (66 + #_K.TABLABEL[n] * 8 + 14) or 56
+        -- FIX: width follows the real text width, so the active pill has no big empty space on the right
+        local w = 56
+        if n == activeTab then
+            local tw = game:GetService("TextService"):GetTextSize(_K.TABLABEL[n], 12, FONT_B, Vector2.new(1000, 56)).X
+            w = 50 + math.ceil(tw) + 18
+        end
         plan.btn[n] = { x = x, y = 8, w = w, h = 56 }
         x = x + w + 8
     end
@@ -1609,13 +1687,19 @@ function FX.arrangeDock(animate)
         put(b, { Position = UDim2.fromOffset(p.x, p.y), Size = UDim2.fromOffset(p.w, p.h) })
         local lbl = FX.dockLbl[n]
         if g.horizontal then
-            lbl.Position, lbl.Size = UDim2.fromOffset(58, 0), UDim2.new(1, -58, 1, 0)
+            lbl.Position, lbl.Size = UDim2.fromOffset(50, 0), UDim2.new(1, -50, 1, 0)
             lbl.TextXAlignment, lbl.TextSize = Enum.TextXAlignment.Left, 12
         else
             lbl.Position, lbl.Size = UDim2.fromOffset(0, 48), UDim2.new(1, 0, 0, 20)
             lbl.TextXAlignment, lbl.TextSize = Enum.TextXAlignment.Center, 10
         end
         local showLbl = n == activeTab
+        -- newly activated tab: the label slides into place while fading in
+        if animate and showLbl and not lbl.Visible then
+            local target = lbl.Position
+            lbl.Position = target + (g.horizontal and UDim2.fromOffset(-16, 0) or UDim2.fromOffset(0, 10))
+            tween(lbl, 0.4, { Position = target }, Enum.EasingStyle.Quint)
+        end
         if showLbl then lbl.Visible = true end
         if animate then
             tween(lbl, 0.3, { TextTransparency = showLbl and 0 or 1 })
@@ -3102,34 +3186,225 @@ task.spawn(function()
     end
 end)
 
--- ---------- Server (Discord) ----------
+-- ---------- Information (scrollable, separate cards, soft fade at the top and bottom) ----------
+-- No big background card: every section is made of regular cards inside a ScrollingFrame. The scroller sits in a
+-- CanvasGroup whose UIGradient fades the top and bottom edges, so cards dissolve smoothly instead of being cut off.
 
 do
     local p = pages.Server
-    local l = mkCard(p, 120, 100, 550, 190)
-    title(l, "Discord Server")
-    local d = txt(l, "Updates, announcements, and key support are all here.", 18, 44, 514, 40, 12, COL.MUTED, FONT)
-    d.TextWrapped = true; d.TextYAlignment = Enum.TextYAlignment.Top; d.TextTruncate = Enum.TextTruncate.None
-    local b = btn(l, "COPY LINK DISCORD", 18, 104, 220, 38, { bg = COL.ACCENT, trans = 0, color = COL.DARK, size = 11 })
+    local VX, VY, VW, VH = 120, 100, 1120, 560
+
+    local fade = new("CanvasGroup", {
+        Name = "InfoFade", Position = UDim2.fromOffset(VX, VY), Size = UDim2.fromOffset(VW, VH),
+        BackgroundTransparency = 1, BorderSizePixel = 0,
+    }, p.frame)
+    new("UIGradient", {
+        Rotation = 90,
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1),
+            NumberSequenceKeypoint.new(0.055, 0),
+            NumberSequenceKeypoint.new(0.945, 0),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+    }, fade)
+    local scroll = new("ScrollingFrame", {
+        Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0,
+        ScrollBarThickness = 0, ScrollBarImageColor3 = COL.ACCENT, CanvasSize = UDim2.fromOffset(0, 0),
+        ScrollBarImageTransparency = 1, TopImage = "", MidImage = "", BottomImage = "", -- make sure the native bar can never draw
+        VerticalScrollBarInset = Enum.ScrollBarInset.None,
+        ScrollingDirection = Enum.ScrollingDirection.Y, ClipsDescendants = true,
+    }, fade) -- native scrollbar is off (it clips and can't slide); a custom bar is added at the end of this block
+
+    -- ===== Custom scrollbar =====
+    -- The native scrollbar belongs to the ScrollingFrame (it is clipped and can't move on its own), so it is replaced by
+    -- a thin bar that sits next to the scroller and is registered in p.cards like a card: it slides in / out together
+    -- with the cards in the same direction (up / down or left / right, following the dock). It follows the scroll
+    -- position, can be dragged, and fades out when idle.
+    local SB_SHOW, SB_W = 0.15, 4
+    local BAR_TOP, BAR_H = 40, VH - 80
+    local thumb, sbTw
+    local sbTok = 0
+    local function sbUpdate()
+        if not thumb then return end
+        local canvasH = scroll.CanvasSize.Y.Offset
+        if canvasH <= VH then thumb.Visible = false; return end
+        thumb.Visible = true
+        local th = math.max(36, math.floor(BAR_H * VH / canvasH))
+        local k = math.clamp(scroll.CanvasPosition.Y / (canvasH - VH), 0, 1)
+        thumb.Size = UDim2.fromOffset(SB_W, th)
+        thumb.Position = UDim2.fromOffset(2, math.floor((BAR_H - th) * k))
+    end
+    local function sbFade(trans, t)
+        if not thumb then return end
+        if sbTw then pcall(function() sbTw:Cancel() end) end
+        if t <= 0 or not SETTINGS.animations then thumb.BackgroundTransparency = trans; return end
+        sbTw = TS:Create(thumb, TweenInfo.new(t), { BackgroundTransparency = trans })
+        sbTw:Play()
+    end
+    local function sbIdleHide(delay)
+        local my = sbTok
+        task.delay(delay, function()
+            if my == sbTok and SETTINGS.animations then sbFade(1, 0.5) end
+        end)
+    end
+    local function sbReveal()
+        sbUpdate()
+        sbTok = sbTok + 1
+        sbFade(SB_SHOW, 0.18)
+        sbIdleHide(1.2)
+    end
+    scroll:GetPropertyChangedSignal("CanvasPosition"):Connect(sbReveal)
+    scroll:GetPropertyChangedSignal("CanvasSize"):Connect(sbUpdate)
+    fade.MouseEnter:Connect(function() sbTok = sbTok + 1; sbFade(SB_SHOW, 0.18) end)
+    fade.MouseLeave:Connect(function() sbIdleHide(0.8) end)
+
+    -- ===== Full-screen transition =====
+    -- A ScrollingFrame / CanvasGroup always clips its children, so cards could only slide inside the 1120x560 area.
+    -- During a transition the visible cards are moved to an unclipped overlay (same coordinate origin as the canvas),
+    -- slide across the whole screen like the other tabs, and go back into the scroller once they've settled.
+    local over = new("Frame", {
+        Name = "InfoFree", Position = UDim2.fromOffset(VX, VY), Size = UDim2.fromOffset(VW, VH),
+        BackgroundTransparency = 1, BorderSizePixel = 0, ClipsDescendants = false, Active = false,
+    }, p.frame)
+    local ftok = 0
+    -- TEST SWITCH: false = cards never leave the scroller during tab transitions (no overlay at all).
+    -- If the cards still overlap the header with this set to false, the overlay is not the cause.
+    _K.INFO_FREE = false
+    local function freeCards()
+        if not _K.INFO_FREE then return end
+        local cy = scroll.CanvasPosition.Y
+        local FADE_BAND = math.ceil(VH * 0.055) + 1 -- height of the fade band of the UIGradient (0 .. 0.055 / 0.945 .. 1)
+        over.Position = UDim2.fromOffset(VX, VY - cy)
+        scroll.ScrollingEnabled = false
+        for _, c in ipairs(p.cards) do
+            if c.g.Parent == scroll then
+                local h = c.g.Size.Y.Offset
+                local top = c.pos.Y.Offset - h / 2
+                -- FIX: only cards that sit COMPLETELY inside the visible area (minus the soft fade band at the top and bottom)
+                -- are moved to the unclipped overlay. Before, a card that was only partly visible (e.g. "Discord Server" /
+                -- "About Your Key" when the page was scrolled down) was moved too, so it showed up in full on top of the
+                -- header for ~1.3s and then suddenly vanished when it went back into the scroller. Partly visible cards now
+                -- stay in the scroller and keep being clipped/faded by it, so nothing jumps at the end of the transition.
+                if top >= cy + FADE_BAND and top + h <= cy + VH - FADE_BAND then c.g.Parent = over end
+            end
+        end
+    end
+    local function restoreCards()
+        for _, c in ipairs(p.cards) do
+            if c.g.Parent == over then c.g.Parent = scroll end
+        end
+        scroll.ScrollingEnabled = true
+    end
+    local function restoreLater(t)
+        ftok = ftok + 1
+        local my = ftok
+        task.delay(t, function() if my == ftok then restoreCards() end end)
+    end
+
+    p.onIn = function(base)
+        -- FIX: the page always opens from the top. Before, the old scroll position was kept, so the tab opened already
+        -- scrolled down (Discord / Key cards out of view) and the entrance animation started from a shifted layout.
+        if scroll.CanvasPosition.Y ~= 0 then scroll.CanvasPosition = Vector2.new(0, 0) end
+        sbTok = sbTok + 1
+        if sbTw then pcall(function() sbTw:Cancel() end) end
+        if thumb then thumb.BackgroundTransparency = SB_SHOW end -- fully shown again so it fades in with the cards
+        sbUpdate()
+        if not SETTINGS.animations then
+            ftok = ftok + 1
+            restoreCards()
+            return
+        end
+        freeCards()
+        restoreLater((base or 0) + 0.45 + 0.85)
+        sbIdleHide((base or 0) + 2)
+    end
+    p.onOut = function()
+        sbTok = sbTok + 1
+        if sbTw then pcall(function() sbTw:Cancel() end) end
+        if thumb then thumb.BackgroundTransparency = SB_SHOW end
+        if not SETTINGS.animations then ftok = ftok + 1; restoreCards(); return end
+        freeCards()
+        restoreLater(1.4)
+    end
+
+    -- same look and entrance animation as mkCard, but placed inside the scroller
+    local function card(x, y, w, h)
+        local radius = 14
+        local ew, eh = math.ceil(w / 2) * 2, math.ceil(h / 2) * 2
+        local g = new("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(x + ew / 2, y + eh / 2),
+            Size = UDim2.fromOffset(ew, eh), BackgroundTransparency = 1, BorderSizePixel = 0,
+        }, scroll)
+        FX.shadow(g, radius, 1)
+        local bg = new("Frame", {
+            Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1),
+            BackgroundTransparency = THEME.glass, BorderSizePixel = 0, ZIndex = 0,
+        }, g)
+        corner(bg, radius)
+        THEME.cardBgs[#THEME.cardBgs + 1] = bg
+        new("UIGradient", { Color = ColorSequence.new(COL.CARD_T, COL.CARD_B), Rotation = 90 }, bg)
+        local rim = new("Frame", {
+            Position = UDim2.fromOffset(1, 1), Size = UDim2.new(1, -2, 1, -2), BackgroundTransparency = 1, ZIndex = 20,
+        }, g)
+        corner(rim, radius - 1)
+        stroke(rim, 0.86, 1)
+        local sc = new("UIScale", { Scale = 1 }, g)
+        p.cards[#p.cards + 1] = { g = g, sc = sc, bg = bg, tw = {}, pos = g.Position, rise = 28 }
+        return g
+    end
+    local function body(par, str, x, yy, w, h, size, color)
+        local d = txt(par, str, x, yy, w, h, size or 13, color or COL.TEXT, FONT)
+        d.TextWrapped = true; d.TextYAlignment = Enum.TextYAlignment.Top; d.TextTruncate = Enum.TextTruncate.None
+        return d
+    end
+    local function badge(par, letter, x, yy, s)
+        local bd = new("Frame", {
+            Position = UDim2.fromOffset(x, yy), Size = UDim2.fromOffset(s, s),
+            BackgroundColor3 = COL.ACCENT, BackgroundTransparency = 0.84, BorderSizePixel = 0,
+        }, par)
+        corner(bd, 10)
+        txt(bd, letter, 0, 0, s, s, 16, COL.ACCENT, FONT_H, Enum.TextXAlignment.Center)
+    end
+
+    local X0 = 12            -- left padding (keeps the card shadows from being clipped)
+    local PAD = 34           -- empty space at the very top / bottom, so nothing sits inside the fade at rest
+    local y = PAD
+    local function section(name)
+        -- FIX: category titles are registered like cards, so they animate with the rest of the page
+        local g = new("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(X0 + 4 + 200, y + 9),
+            Size = UDim2.fromOffset(400, 18), BackgroundTransparency = 1, BorderSizePixel = 0,
+        }, scroll)
+        local bg = new("Frame", { Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1, BorderSizePixel = 0 }, g)
+        txt(g, name, 0, 0, 400, 18, 12, COL.ACCENT, FONT_B)
+        local sc = new("UIScale", { Scale = 1 }, g)
+        p.cards[#p.cards + 1] = { g = g, sc = sc, bg = bg, tw = {}, pos = g.Position, rise = 28 }
+        y = y + 28
+    end
+
+    -- ===== Community & key =====
+    section("Community & Key")
+    local PH, HW = 176, 528
+    local dp = card(X0, y, HW, PH)
+    txt(dp, "Discord Server", 18, 14, 400, 20, 14, COL.TEXT, FONT_B)
+    body(dp, "Updates, announcements, and key support are all here.", 18, 40, HW - 36, 36, 12, COL.MUTED)
+    local b = btn(dp, "COPY LINK DISCORD", 18, 88, 220, 38, { bg = COL.ACCENT, trans = 0, color = COL.DARK, size = 11 })
     b.MouseButton1Click:Connect(function()
         copyText(_K.DISCORD_LINK, "Discord link copied", b, "COPY LINK DISCORD")
     end)
-    txt(l, _K.DISCORD_LINK, 18, 152, 514, 16, 11, COL.MUTED, FONT)
+    txt(dp, _K.DISCORD_LINK, 18, 138, HW - 36, 16, 11, COL.MUTED, FONT)
 
-    local r = mkCard(p, 690, 100, 550, 190)
-    title(r, "About Your Key")
-    local t = txt(r, "1 key = 1 IP, works across multiple accounts. If your IP changes or your key runs into issues, contact an admin on Discord for a reset.", 18, 44, 514, 40, 12, COL.MUTED, FONT)
-    t.TextWrapped = true; t.TextYAlignment = Enum.TextYAlignment.Top; t.TextTruncate = Enum.TextTruncate.None
-
+    local kp = card(X0 + HW + 18, y, HW, PH)
+    txt(kp, "About Your Key", 18, 14, 400, 20, 14, COL.TEXT, FONT_B)
+    body(kp, "1 key = 1 IP, works across multiple accounts. If your IP changes or your key runs into issues, contact an admin on Discord for a reset.", 18, 40, HW - 36, 40, 12, COL.MUTED)
     -- script owners (edit the name list here)
     local OWNERS = { "Belial", "Pawbi" }
-    txt(r, "Script owners", 18, 100, 300, 16, 11, COL.MUTED, FONT)
+    txt(kp, "Script owners", 18, 88, 300, 16, 11, COL.MUTED, FONT)
     for i, name in ipairs(OWNERS) do
-        local x = 18 + (i - 1) * 266
         local chip = new("Frame", {
-            Position = UDim2.fromOffset(x, 122), Size = UDim2.fromOffset(248, 48),
+            Position = UDim2.fromOffset(18 + (i - 1) * 252, 112), Size = UDim2.fromOffset(240, 48),
             BackgroundColor3 = COL.CHIP, BackgroundTransparency = 0.35, BorderSizePixel = 0,
-        }, r)
+        }, kp)
         corner(chip, 12); stroke(chip, 0.9)
         local bd = new("Frame", {
             Position = UDim2.fromOffset(8, 8), Size = UDim2.fromOffset(32, 32),
@@ -3137,54 +3412,115 @@ do
         }, chip)
         corner(bd, 16)
         txt(bd, name:sub(1, 1), 0, 0, 32, 32, 14, COL.ACCENT, FONT_H, Enum.TextXAlignment.Center)
-        txt(chip, name, 50, 7, 190, 20, 14, COL.TEXT, FONT_B)
-        txt(chip, "Owner", 50, 26, 190, 14, 10, COL.MUTED, FONT)
+        txt(chip, name, 50, 7, 182, 20, 14, COL.TEXT, FONT_B)
+        txt(chip, "Owner", 50, 26, 182, 14, 10, COL.MUTED, FONT)
     end
+    y = y + PH + 22
 
-    -- full info for every script (automatically follows the SCRIPTS list above; key = script name)
+    -- ===== Scripts (follows _K.SCRIPTS automatically; key = script name) =====
     local INFO = {
         ["KABUT HUB"] = "Avatar customization with 4 tabs: AVATAR for outfits and accessories, FRIENDS to browse players, COPY to copy avatars and outfit IDs, and SETTINGS for themes, UI size, and position.",
         ["EVABUT"] = "An Evade toolkit with FPS boost, object removal, solid-color sky, preset hitboxes, and a resizable Keystrokes panel.",
         ["KABUT CAM"] = "A standalone camera tool with camera controls, Time Stop, FREECAM, FOV, saved presets, and customizable hotkeys.",
         ["EMOTE"] = "Extra emotes and character animations in the WARKOP KABUT theme. Based on 7yd7's Emote script. Runs on its own.",
     }
-    local HOWTO = "Open the Scripts tab and press RUN. The button changes to STOP while a script is active. You can also stop it from its Home favorite card. Tap the star to save a script to Favorites. Scripts are loaded from the server using your key (1 key = 1 IP)."
-
-    local CW, CH, GX, GY = 362, 180, 17, 18
-    local function infoCard(i, letter, name, ownerText, desc)
+    section("Scripts")
+    local SW, SH, SG = 346, 156, 18
+    for i, sc in ipairs(_K.SCRIPTS) do
         local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
-        local c = mkCard(p, 120 + col * (CW + GX), 306 + row * (CH + GY), CW, CH)
-
-        local bd = new("Frame", {
-            Position = UDim2.fromOffset(16, 16),
-            Size = UDim2.fromOffset(38, 38),
-            BackgroundColor3 = COL.ACCENT,
-            BackgroundTransparency = 0.84,
-            BorderSizePixel = 0,
-        }, c)
-        corner(bd, 10)
-        txt(bd, letter, 0, 0, 38, 38, 16, COL.ACCENT, FONT_H, Enum.TextXAlignment.Center)
-
-        txt(c, name, 66, 15, CW - 82, 22, 15, COL.TEXT, FONT_B)
-        txt(c, ownerText, 66, 39, CW - 82, 16, 11, COL.MUTED, FONT)
-
-        local d = txt(c, desc, 16, 72, CW - 32, 94, 14, COL.TEXT, FONT)
-        d.TextTransparency = 0
-        d.TextWrapped = true
-        d.TextYAlignment = Enum.TextYAlignment.Top
-        d.TextXAlignment = Enum.TextXAlignment.Left
-        d.TextTruncate = Enum.TextTruncate.None
+        local c = card(X0 + col * (SW + SG), y + row * (SH + SG), SW, SH)
+        badge(c, sc.name:sub(1, 1), 16, 14, 38)
+        txt(c, sc.name, 66, 13, SW - 82, 22, 15, COL.TEXT, FONT_B)
+        txt(c, "Owner: " .. (sc.owner or (sc.id and table.concat(OWNERS, " & ") or "-")) .. (sc.credit and ("  ·  Credit: " .. sc.credit) or ""),
+            66, 37, SW - 82, 16, 11, COL.MUTED, FONT)
+        body(c, INFO[sc.name] or (sc.id and "Loaded from the WARKOP KABUT server." or (sc.note or "Public script.")),
+            16, 64, SW - 32, 88, 13)
     end
-    local INFOLIST = {}
-    for _, sc in ipairs(_K.SCRIPTS) do INFOLIST[#INFOLIST + 1] = sc end
-    for i, sc in ipairs(INFOLIST) do
-        if i <= 6 then
-            infoCard(i, sc.name:sub(1, 1), sc.name,
-                "Owner: " .. (sc.owner or (sc.id and table.concat(OWNERS, " & ") or "-")) .. (sc.credit and ("  ·  Credit: " .. sc.credit) or ""),
-                INFO[sc.name] or (sc.id and "Loaded from the WARKOP KABUT server." or (sc.note or "Public script.")))
-        end
+    y = y + math.ceil(#_K.SCRIPTS / 3) * (SH + SG) + 4
+
+    -- ===== How to use (2 versions) =====
+    -- Use \n for a new line.
+    local HOWTO_MOBILE = "1. Enter your key, then tap Enter.\n2. Open the Scripts tab and tap RUN.\n3. The button turns into STOP to end the script.\n4. Tap Min to hide, tap the floating logo to open.\n5. Tap the star to save to Favorites."
+    local HOWTO_WINDOWS = "1. Enter your key, then press Enter.\n2. Press Insert to open / close the launcher.\n3. Change that key in Settings > Open / close key.\n4. Scripts tab: click RUN, click STOP to end it.\n5. Click the star to save to Favorites."
+    section("How to Use")
+    local HH = 166
+    local mp = card(X0, y, HW, HH)
+    badge(mp, "M", 16, 14, 38)
+    txt(mp, "Mobile", 66, 13, 400, 22, 15, COL.TEXT, FONT_B)
+    txt(mp, "KABUT Launcher  ·  Touchscreen", 66, 37, 400, 16, 11, COL.MUTED, FONT)
+    body(mp, HOWTO_MOBILE, 16, 66, HW - 32, 94, 13)
+    local wp = card(X0 + HW + 18, y, HW, HH)
+    badge(wp, "W", 16, 14, 38)
+    txt(wp, "Windows", 66, 13, 400, 22, 15, COL.TEXT, FONT_B)
+    txt(wp, "KABUT Launcher  ·  Keyboard & mouse", 66, 37, 400, 16, 11, COL.MUTED, FONT)
+    body(wp, HOWTO_WINDOWS, 16, 66, HW - 32, 94, 13)
+    y = y + HH + 22
+
+    -- ===== Tab guide (the important bits only) =====
+    local TABINFO = {
+        { "Home", "Live stats (FPS, ping), server hop, friends online, and your favorite scripts. Stop a running script right from its favorite card." },
+        { "Scripts", "All available scripts. Tap RUN to start, STOP to end, and the star to add one to Favorites." },
+        { "Commands", "Quick commands for Character, World, Movement, Players, and Misc. Type in the box to search and run them, and save your favorites." },
+        { "Players", "Everyone in the server. Search by name, then COPY the name, or BRING / VIEW a player." },
+        { "Information", "Discord link, key info, script details, and this guide for Mobile and Windows." },
+        { "Settings", "Open / close key, animations, notifications, saved key, and themes (colors, glass, UI size, dock position)." },
+    }
+    section("Tabs Guide")
+    local TH = 112
+    for i, t in ipairs(TABINFO) do
+        local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
+        local c = card(X0 + col * (SW + SG), y + row * (TH + SG), SW, TH)
+        txt(c, t[1], 16, 12, SW - 32, 22, 15, COL.ACCENT, FONT_B)
+        body(c, t[2], 16, 38, SW - 32, 70, 13)
     end
-    if #INFOLIST < 6 then infoCard(#INFOLIST + 1, "i", "How to Use", "KABUT Launcher", HOWTO) end
+    y = y + math.ceil(#TABINFO / 3) * (TH + SG)
+
+    scroll.CanvasSize = UDim2.fromOffset(0, y + PAD - SG)
+
+    -- custom scrollbar (registered last, so it arrives after the cards)
+    do
+        local g = new("Frame", {
+            Name = "InfoScrollbar", AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromOffset(VX + VW - 6, VY + BAR_TOP + BAR_H / 2),
+            Size = UDim2.fromOffset(8, BAR_H), BackgroundTransparency = 1, BorderSizePixel = 0,
+        }, p.frame)
+        local bg = new("Frame", { Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1, BorderSizePixel = 0 }, g)
+        thumb = new("Frame", {
+            Position = UDim2.fromOffset(2, 0), Size = UDim2.fromOffset(SB_W, 40),
+            BackgroundColor3 = COL.ACCENT, BackgroundTransparency = SB_SHOW, BorderSizePixel = 0, Active = true,
+        }, g)
+        corner(thumb, 2)
+        local sc = new("UIScale", { Scale = 1 }, g)
+        p.cards[#p.cards + 1] = { g = g, sc = sc, bg = bg, tw = {}, pos = g.Position, rise = 28 }
+
+        -- drag the bar to scroll
+        local dragging, startY, startCy
+        thumb.InputBegan:Connect(function(input)
+            if not scroll.ScrollingEnabled then return end
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                dragging, startY, startCy = true, input.Position.Y, scroll.CanvasPosition.Y
+                sbTok = sbTok + 1
+                sbFade(SB_SHOW, 0.1)
+            end
+        end)
+        UIS.InputChanged:Connect(function(input)
+            if not dragging then return end
+            if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then return end
+            local canvasH = scroll.CanvasSize.Y.Offset
+            local th = thumb.Size.Y.Offset
+            if canvasH <= VH or BAR_H - th <= 0 then return end
+            local sf = math.max(thumb.AbsoluteSize.Y / math.max(th, 1), 0.01) -- screen px per UI unit
+            local dy = (input.Position.Y - startY) / sf
+            scroll.CanvasPosition = Vector2.new(0, math.clamp(startCy + dy * (canvasH - VH) / (BAR_H - th), 0, canvasH - VH))
+        end)
+        UIS.InputEnded:Connect(function(input)
+            if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+                dragging = false
+                sbIdleHide(1)
+            end
+        end)
+        sbUpdate()
+    end
 end
 
 -- ---------- Settings ----------
@@ -3292,6 +3628,10 @@ do
                 if o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox") then
                     n = m(o.TextColor3)
                     if n then o.TextColor3 = n end
+                end
+                if o:IsA("ScrollingFrame") then -- FIX: scrollbar color now follows the theme accent
+                    n = m(o.ScrollBarImageColor3)
+                    if n then o.ScrollBarImageColor3 = n end
                 end
             elseif o:IsA("UIStroke") then
                 local n = m(o.Color)
@@ -3520,13 +3860,14 @@ _K.setTab = function(name)
     end
     activeTab = name
     for n, b in pairs(_K.dockBtns) do
+        if _K.dockCancel and _K.dockCancel[n] then _K.dockCancel[n]() end
         b.TextColor3 = (n == name) and COL.ACCENT or COL.MUTED
         if n == name then
             local d = FX.dockSc[n]
             if d and SETTINGS.animations then
                 -- briefly pops, then returns to normal: hover size if the cursor is still over it, otherwise its default size
-                d.Scale = 0.85
-                tween(d, 0.35, { Scale = d:GetAttribute("Over") and FX.HOVER or 1 }, Enum.EasingStyle.Quint)
+                d.Scale = 0.65
+                tween(d, 0.45, { Scale = d:GetAttribute("Over") and FX.HOVER or 1 }, Enum.EasingStyle.Back)
             end
         end
     end
