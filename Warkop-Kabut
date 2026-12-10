@@ -3641,8 +3641,13 @@ dim.BackgroundTransparency = 1
 tween(dim, 0.3, { BackgroundTransparency = 0 })
 _K.showLogin(false)
 
+-- auto-login with the key passed in by the public loader (getgenv().KABUT_KEY)
+local passedKey = getgenv and getgenv().KABUT_KEY
+if getgenv then getgenv().KABUT_KEY = nil end
+if type(passedKey) == "string" and passedKey ~= "" then
+    _K.tryLogin(passedKey, true)
 -- auto-login if a key has been saved before
-if isfile and readfile then
+elseif isfile and readfile then
     local okf, saved = pcall(function() return isfile(KEYFILE) and readfile(KEYFILE) or nil end)
     if okf and saved and saved ~= "" then
         _K.tryLogin(saved, false)
