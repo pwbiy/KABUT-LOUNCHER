@@ -1,3 +1,8 @@
+-- (star) Special tab icon is now a star.
+-- (tpfix5) VIEW -> TP: no Players cards / dock flash while the launcher minimizes (VIEW layout is held until the teleport is over).
+-- (tpfix4) VIEW -> TP now has a fade out / fade in while the camera returns to your avatar.
+-- (tpfix3) TP from VIEW: the camera returns to your own avatar first, then the teleport animation plays (no swing from the viewed player's camera).
+-- (tpfix2) Teleport to a player's avatar while in VIEW mode no longer leaves VIEW active: the launcher reopens on the normal Players page, not the VIEW layout.
 -- (v21c) the pill (W letter) is kept hidden for the whole teleport and pops in only a moment after everything is finished.
 -- (v21) Teleport hide: the launcher UI (header, cards, zoom buttons, back button, dock) now simply SLIDES OFF THE SCREEN
 --       (header up, everything else down) instead of being sucked into W / the back button, and it starts at once so nothing
@@ -1609,8 +1614,11 @@ function _K.buildIcon(kind, parent)
             Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "</>", Font = FONT_H, TextSize = 14,
             TextColor3 = COL.MUTED,
         }, ic)
-    elseif kind == "Players" then
-        box(9, 3, 10, 10, 5); box(5, 15, 18, 9, 4)
+    elseif kind == "Players" then -- Special icon: star (text glyph, color follows the button like the other icons)
+        texts[#texts + 1] = new("TextLabel", {
+            Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, -1), BackgroundTransparency = 1, Text = "\u{2605}",
+            Font = Enum.Font.SourceSansBold, TextSize = 30, TextColor3 = COL.MUTED,
+        }, ic)
     elseif kind == "Server" then -- Information icon: ring with an "i"
         local ring = new("Frame", {
             Position = UDim2.fromOffset(3, 3), Size = UDim2.fromOffset(22, 22), BackgroundTransparency = 1, BorderSizePixel = 0,
@@ -2991,9 +2999,6 @@ local GREY = Color3.fromRGB(40, 44, 54)
 local RED = Color3.fromRGB(235, 64, 52)
 local BLUE = Color3.fromRGB(60, 160, 255)
 
--- (v21d) Delta compiles without optimisation: one function may hold at most 200 locals. gtaMain had 236, so its second half
--- lives in its own function (it still sees everything above it).
-local function _kabutGtaPart2()
 ----------------------------------------------------------------
 -- Bangun UI
 ----------------------------------------------------------------
@@ -6037,8 +6042,6 @@ _C.env.KabutMapCleanup = function()
 		_C.hideAll(false)
 		gui:Destroy()
 	end)
-end -- (v21d) end of _kabutGtaPart2
-_kabutGtaPart2()
 end
 
 end
@@ -11381,6 +11384,12 @@ do
     -- after the teleport: the pill pops back in
     envL.KabutLauncherPillIn = function()
         _K.tpHiding = false
+        -- (tpfix2) TP while in VIEW mode: the teleport finished but _K.viewMode / ENG.viewing were still set, so the next time
+        -- the launcher opened on Players it used the VIEW layout (no dock, only the back icon). Teleport ends every VIEW now.
+        if _K.viewMode ~= nil or ENG.viewing or _K.viewPending then
+            _K.viewMode, _K.viewPending, _K.viewExit, _K.fromView = nil, nil, false, false
+            if ENG.viewing then pcall(ENG.run, "unview") end
+        end
         if _K.tpPillPending then -- (v21) the pill was held back during the teleport: now it pops in
             _K.tpPillPending = false
             if not isOpen and loggedIn then
@@ -11652,6 +11661,10 @@ do
         if _K.backShow and not slideHide then pcall(_K.backShow, false) end
         if _K.wheelShow then pcall(_K.wheelShow, false) end -- player wheel leaves together with the transition, not 4 s later
         cine(false, true)
+        -- (tpfix3) VIEW mode: the camera goes back to MY avatar before the teleport animation starts (it used to swing from the viewed
+        -- player's camera). _K.viewMode stays set until the teleport is over so the VIEW layout does not flicker (see watcher + PillIn).
+        _K.viewPending = nil
+        local wasViewing = ENG.viewing ~= nil
         -- FIX: when the launcher is already minimized, closing it AGAIN replayed the sink + fly animation on a hidden UI
         -- (labels piled up, icons missing, pill stuck). Only close it if it is open.
         -- UI tidak langsung diminimize: tetap tampil dulu selagi transisi kamera mulai berjalan, baru turun ke ikon W
@@ -11670,6 +11683,21 @@ do
                     if _K.gtaPaint then pcall(_K.gtaPaint) end
                 end
             end)
+        end
+        -- (tpfix4) VIEW -> my avatar with FADE OUT / FADE IN: the screen goes black, the VIEW camera is released behind it, then it
+        -- fades back in on my own avatar and only then does the teleport animation start (this call blocks teleportTo until done).
+        if wasViewing then
+            local bl = _K.blackLayer
+            if bl and bl.Parent then
+                TS:Create(bl, TweenInfo.new(0.3, Enum.EasingStyle.Sine), { BackgroundTransparency = 0 }):Play()
+                task.wait(0.3)
+                if ENG.viewing then pcall(ENG.run, "unview") end
+                task.wait(0.2) -- camera settles on my avatar, unseen
+                TS:Create(bl, TweenInfo.new(0.4, Enum.EasingStyle.Sine), { BackgroundTransparency = 1 }):Play()
+                task.wait(0.4)
+            elseif ENG.viewing then
+                pcall(ENG.run, "unview")
+            end
         end
     end
     -- ===== DAFTAR PEMAIN ala "roda" di sisi kanan (hanya saat OPEN MAP) =====
@@ -11902,7 +11930,7 @@ do
     -- on screen until the map appeared and the map buttons then slid to the corner). On close the watcher calls it.
     local function syncDock()
         -- mode VIEW memakai tampilan FULL MAP: bar launcher (tab, dock) tidak tampil, hanya ikon kembali
-        local mapLayout = viewing == true or (_K.viewMode ~= nil and isOpen and activeTab == "Players")
+        local mapLayout = viewing == true or (_K.viewMode ~= nil and (isOpen or _K.tpHiding == true) and activeTab == "Players") -- (tpfix5) stays VIEW-layout while the teleport runs, so no cards / dock flash when the launcher minimizes
         env.KabutDockCorner = mapLayout
         if (_K.dockCorner == true) ~= mapLayout then
             _K.dockCorner = mapLayout
@@ -12108,8 +12136,8 @@ do
             end
             local w = want()
             syncDock()
-            if _K.viewMode and ENG.viewing == nil and not exiting then _K.viewMode = nil end -- 'unview' dari tempat lain (bukan saat exitView)
-            local vm = _K.viewMode ~= nil and isOpen and activeTab == "Players"
+            if _K.viewMode and ENG.viewing == nil and not exiting and not _K.tpHiding then _K.viewMode = nil end -- 'unview' dari tempat lain (bukan saat exitView)
+            local vm = _K.viewMode ~= nil and (isOpen or _K.tpHiding == true) and activeTab == "Players" -- (tpfix5)
             if vm then rail.Visible = false end -- mode VIEW: bar launcher (tab / dock) tidak pernah tampil
             if _K.viewExit and _K.viewMode and not viewing then task.spawn(exitView) end
             _K.viewExit = false
