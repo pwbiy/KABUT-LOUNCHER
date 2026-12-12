@@ -2620,6 +2620,7 @@ function _K.gtaMain()
 	         bukan getar cepat. Atur SHAKE_FREQ (kecepatan), SHAKE_CUT / SHAKE_IDLE (besar), SHAKE_DECAY (lama mereda).
 ]]
 
+local KCFG = {} -- konstanta config disimpan di tabel supaya tidak memakai register local
 local _C = { env = (getgenv and getgenv()) or _G, conns = {} }
 if _C.env.KabutMapCleanup then pcall(_C.env.KabutMapCleanup) task.wait(0.1) end
 function _C.track(c) table.insert(_C.conns, c) return c end
@@ -2639,129 +2640,129 @@ local camera = workspace.CurrentCamera
 ----------------------------------------------------------------
 -- CONFIG (sesuaikan dengan map kamu)
 ----------------------------------------------------------------
-local FREE_MAP = true
-local FREE_START_H = 250
-local FREE_MIN_H = 30
-local FREE_MAX_H = 1500
-local FREE_FADE_TIME = 0.35
-local FREE_SKY_H = 1400
-local FREE_DESCEND_TIME = 1.5
-local FREE_SPIN = 0.5
-local FREE_BLUR = 12
-local FREE_ESP_TIME = 0.5
-local FREE_ESP_STAGGER = 0.06
-local FREE_HIDE_TREES = true
-local FREE_TREE_REPEAT = 15
-local FREE_TREE_MIN_HEIGHT = 8
-local FREE_DEBUG = true
-local FREE_HIDE_ROCKS_WOOD = false
-local FREE_CLEAR_FOG = true
+KCFG.FREE_MAP = true
+KCFG.FREE_START_H = 250
+KCFG.FREE_MIN_H = 30
+KCFG.FREE_MAX_H = 1500
+KCFG.FREE_FADE_TIME = 0.35
+KCFG.FREE_SKY_H = 1400
+KCFG.FREE_DESCEND_TIME = 1.5
+KCFG.FREE_SPIN = 0.5
+KCFG.FREE_BLUR = 12
+KCFG.FREE_ESP_TIME = 0.5
+KCFG.FREE_ESP_STAGGER = 0.06
+KCFG.FREE_HIDE_TREES = true
+KCFG.FREE_TREE_REPEAT = 15
+KCFG.FREE_TREE_MIN_HEIGHT = 8
+KCFG.FREE_DEBUG = true
+KCFG.FREE_HIDE_ROCKS_WOOD = false
+KCFG.FREE_CLEAR_FOG = true
 
 -- ANTI-BARRIER: teleport tidak mendarat di barrier / invisible wall
-local ANTI_BARRIER = true
-local SAFE_SEARCH_RADIUS = 60
-local BARRIER_NAMES = { "barrier", "invisible", "pembatas", "dinding", "boundary", "blocker" }
-local SAFE_MAX_TRIES = 60
-local SAFE_TRY_EVERY = 4
+KCFG.ANTI_BARRIER = true
+KCFG.SAFE_SEARCH_RADIUS = 60
+KCFG.BARRIER_NAMES = { "barrier", "invisible", "pembatas", "dinding", "boundary", "blocker" }
+KCFG.SAFE_MAX_TRIES = 60
+KCFG.SAFE_TRY_EVERY = 4
 
-local MAP_IMAGE = "rbxassetid://0"
-local AUTO_BOUNDS = true
-local AUTO_HD = true
-local AUTO_HD_RES = 512
-local MAP_SHADOW = 0.6
-local MAP_DEPTH = 5
-local FULLMAP_DIM = 0.35
-local AUTO_RES = 220
+KCFG.MAP_IMAGE = "rbxassetid://0"
+KCFG.AUTO_BOUNDS = true
+KCFG.AUTO_HD = true
+KCFG.AUTO_HD_RES = 512
+KCFG.MAP_SHADOW = 0.6
+KCFG.MAP_DEPTH = 5
+KCFG.FULLMAP_DIM = 0.35
+KCFG.AUTO_RES = 220
 
-local MAP_STYLE = "gta"
-local BUILD_BUDGET_MS = 8
-local GTA_GROUND   = Color3.fromRGB(24, 24, 26)
-local GTA_BUILDING = Color3.fromRGB(38, 38, 41)
-local GTA_WATER    = Color3.fromRGB(12, 12, 14)
-local GTA_ROAD     = Color3.fromRGB(158, 158, 158)
-local MAP_FLOOR_ONLY = true
-local FLOOR_MAX_THICKNESS = 4
-local FLOOR_MIN_WIDTH = 4
-local GTA_FLOOR = Color3.fromRGB(78, 78, 82)
-local FLOOR_WORDS = { "floor", "lantai", "ground", "tanah", "tile", "keramik", "carpet", "karpet", "deck", "platform", "plaza", "pavement", "terrace", "teras" }
-local MAP_ROADS_ONLY = false
-local MAP_SKIP_NATURE = true
-local SKIP_TERRAIN = {
+KCFG.MAP_STYLE = "gta"
+KCFG.BUILD_BUDGET_MS = 8
+KCFG.GTA_GROUND = Color3.fromRGB(24, 24, 26)
+KCFG.GTA_BUILDING = Color3.fromRGB(38, 38, 41)
+KCFG.GTA_WATER = Color3.fromRGB(12, 12, 14)
+KCFG.GTA_ROAD = Color3.fromRGB(158, 158, 158)
+KCFG.MAP_FLOOR_ONLY = true
+KCFG.FLOOR_MAX_THICKNESS = 4
+KCFG.FLOOR_MIN_WIDTH = 4
+KCFG.GTA_FLOOR = Color3.fromRGB(78, 78, 82)
+KCFG.FLOOR_WORDS = { "floor", "lantai", "ground", "tanah", "tile", "keramik", "carpet", "karpet", "deck", "platform", "plaza", "pavement", "terrace", "teras" }
+KCFG.MAP_ROADS_ONLY = false
+KCFG.MAP_SKIP_NATURE = true
+KCFG.SKIP_TERRAIN = {
 	[Enum.Material.Grass] = true, [Enum.Material.LeafyGrass] = true, [Enum.Material.Water] = true,
 	[Enum.Material.Rock] = true, [Enum.Material.Basalt] = true, [Enum.Material.Granite] = true,
 	[Enum.Material.Limestone] = true, [Enum.Material.Sandstone] = true,
 }
-local SKIP_MATERIALS = {
+KCFG.SKIP_MATERIALS = {
 	[Enum.Material.Grass] = true, [Enum.Material.LeafyGrass] = true,
 	[Enum.Material.Rock] = true, [Enum.Material.Basalt] = true, [Enum.Material.Granite] = true,
 	[Enum.Material.Limestone] = true, [Enum.Material.Sandstone] = true,
 	[Enum.Material.Wood] = true, [Enum.Material.WoodPlanks] = true,
 }
-local TREE_MATERIALS = { [Enum.Material.Grass] = true, [Enum.Material.LeafyGrass] = true }
-local SKIP_GREEN = true
-local SKIP_TREE_MODELS = true
-local TREE_MODEL_MAX_SIZE = 80
-local TREE_WORDS = { "tree", "pohon", "grass", "rumput", "leaf", "leaves", "daun", "bush", "semak", "foliage",
+KCFG.TREE_MATERIALS = { [Enum.Material.Grass] = true, [Enum.Material.LeafyGrass] = true }
+KCFG.SKIP_GREEN = true
+KCFG.SKIP_TREE_MODELS = true
+KCFG.TREE_MODEL_MAX_SIZE = 80
+KCFG.TREE_WORDS = { "tree", "pohon", "grass", "rumput", "leaf", "leaves", "daun", "bush", "semak", "foliage",
 	"plant", "tanaman", "palm", "palem", "flower", "bunga", "weed", "hedge",
 	"pine", "spruce", "oak", "birch", "cedar", "maple", "willow", "cypress", "conifer", "forest", "hutan", "pinus", "cemara",
 	"jati", "mahoni", "beringin", "canopy", "sapling", "evergreen", "bamboo", "bambu", "shrub", "fern", "moss" }
-local SKIP_WORDS = table.clone(TREE_WORDS)
+local SKIP_WORDS = table.clone(KCFG.TREE_WORDS)
 for _, w in ipairs({ "rock", "stone", "boulder", "batu", "wood", "kayu", "timber", "trunk", "batang", "branch", "ranting" }) do
 	table.insert(SKIP_WORDS, w)
 end
-local DIRT_MATERIALS = {
+KCFG.DIRT_MATERIALS = {
 	[Enum.Material.Ground] = true, [Enum.Material.Mud] = true, [Enum.Material.Sand] = true,
 }
-local ROAD_MATERIALS = {
+KCFG.ROAD_MATERIALS = {
 	[Enum.Material.Asphalt] = true, [Enum.Material.Pavement] = true, [Enum.Material.Concrete] = true,
 	[Enum.Material.Cobblestone] = true, [Enum.Material.Slate] = true,
 }
-local ROAD_WORDS = { "road", "street", "jalan", "aspal", "asphalt", "highway", "tol", "lane", "path", "sidewalk", "tanah", "dirt", "trail", "gravel" }
+KCFG.ROAD_WORDS = { "road", "street", "jalan", "aspal", "asphalt", "highway", "tol", "lane", "path", "sidewalk", "tanah", "dirt", "trail", "gravel" }
 
-local ESP_ON = true
-local ESP_MINIMAP = true
-local ESP_FULLMAP = true
-local ESP_FRIENDS_ONLY = false
-local ESP_FRIEND_COLOR = Color3.fromRGB(60, 255, 120)
-local ESP_OTHER_COLOR = Color3.fromRGB(255, 170, 40)
+KCFG.ESP_ON = true
+KCFG.ESP_MINIMAP = true
+KCFG.ESP_FULLMAP = true
+KCFG.ESP_FRIENDS_ONLY = false
+KCFG.ESP_FRIEND_COLOR = Color3.fromRGB(60, 255, 120)
+KCFG.ESP_OTHER_COLOR = Color3.fromRGB(255, 170, 40)
 
-local WORLD_MIN = Vector2.new(-1024, -1024)
-local WORLD_MAX = Vector2.new(1024, 1024)
+KCFG.WORLD_MIN = Vector2.new(-1024, -1024)
+KCFG.WORLD_MAX = Vector2.new(1024, 1024)
 
-local MINI_SIZE = 150
-local MINI_ZOOM = 3
+KCFG.MINI_SIZE = 150
+KCFG.MINI_ZOOM = 3
 
-local ZOOM_MIN = 1
-local ZOOM_MAX = 8
+KCFG.ZOOM_MIN = 1
+KCFG.ZOOM_MAX = 8
 
-local TIME_SCALE = 1.0
-local ZOOM_1 = 15
-local ZOOM_2 = 70
-local ZOOM_3 = 250
-local ZOOM_4 = 500
-local ZOOM_NORMAL = 7
+KCFG.TIME_SCALE = 1.0
+KCFG.ZOOM_1 = 15
+KCFG.ZOOM_2 = 70
+KCFG.ZOOM_3 = 250
+KCFG.ZOOM_4 = 500
+KCFG.ZOOM_NORMAL = 7
 
-local TURUN_1 = 250
-local TURUN_2 = 30
-local TURUN_3 = 8
+KCFG.TURUN_1 = 250
+KCFG.TURUN_2 = 30
+KCFG.TURUN_3 = 8
 
-local SKY_HEIGHT = ZOOM_4
-local LIFT_DIST = ZOOM_1
+local SKY_HEIGHT = KCFG.ZOOM_4
+local LIFT_DIST = KCFG.ZOOM_1
 
-local LIFT_TIME = 1.5
-local LIFT_HOLD = 0.5
+KCFG.LIFT_TIME = 1.5
+KCFG.LIFT_HOLD = 0.5
 
-local MIN_PAN_TIME = 2.5
-local MAX_PAN_TIME = 6.5
-local PAN_SPEED = 350
-local PAN_ARC = 0
+KCFG.MIN_PAN_TIME = 2.5
+KCFG.MAX_PAN_TIME = 6.5
+KCFG.PAN_SPEED = 350
+KCFG.PAN_ARC = 0
 
-local ARRIVE_HOLD = 0.4
-local FINAL_TIME = 2.0
-local TILT_START = 0.6
-local COLOR_TIME = 1.1
+KCFG.ARRIVE_HOLD = 0.4
+KCFG.FINAL_TIME = 2.0
+KCFG.TILT_START = 0.6
+KCFG.COLOR_TIME = 1.1
 
-local PAN_CURVE = {
+KCFG.PAN_CURVE = {
 	0.0000, 0.0000, 0.0001, 0.0005, 0.0012, 0.0019, 0.0030, 0.0040, 0.0055,
 	0.0071, 0.0089, 0.0110, 0.0136, 0.0163, 0.0194, 0.0227, 0.0265, 0.0306,
 	0.0353, 0.0403, 0.0459, 0.0519, 0.0586, 0.0658, 0.0739, 0.0826, 0.0924,
@@ -2773,41 +2774,41 @@ local PAN_CURVE = {
 	0.9933, 0.9949, 0.9963, 0.9974, 0.9984, 0.9989, 0.9995, 0.9998, 1.0000,
 }
 
-local PAN_BLUR = 18
-local STREAK_COUNT = 18
-local STREAK_ALPHA = 0.45
-local PAN_FOV = 0
+KCFG.PAN_BLUR = 18
+KCFG.STREAK_COUNT = 18
+KCFG.STREAK_ALPHA = 0.45
+KCFG.PAN_FOV = 0
 
-local FLASH_ALPHA = 0.06   -- kilau putih tipis (dulu 0.10)
-local FLASH_ATTACK = 0.18  -- kilau NAIK pelan dulu (dulu langsung loncat ke puncak = kaku)
-local FLASH_DECAY = 1.15   -- lalu turun panjang dan halus
-local FLASH_BRIGHT = 0.05
-local BLUR_PEAK = 9
-local BLUR_REST = 2.5
-local BLOOM_PEAK = 0.45
-local SKY_FOV = 75
+KCFG.FLASH_ALPHA = 0.06   -- kilau putih tipis (dulu 0.10)
+KCFG.FLASH_ATTACK = 0.18  -- kilau NAIK pelan dulu (dulu langsung loncat ke puncak = kaku)
+KCFG.FLASH_DECAY = 1.15   -- lalu turun panjang dan halus
+KCFG.FLASH_BRIGHT = 0.05
+KCFG.BLUR_PEAK = 9
+KCFG.BLUR_REST = 2.5
+KCFG.BLOOM_PEAK = 0.45
+KCFG.SKY_FOV = 75
 
-local DRIFT_ZOOM = 0
-local DRIFT_PAN = 0
-local YAW_DRIFT = 0.03
+KCFG.DRIFT_ZOOM = 0
+KCFG.DRIFT_PAN = 0
+KCFG.YAW_DRIFT = 0.03
 
 -- Warna ala GTA V: hampir netral. Makin tinggi cuma sedikit lebih pucat dan dingin (haze udara),
 -- TIDAK ada lagi hijau / ungu / sepia.
-local LOOK_NORMAL = { tint = Color3.new(1, 1, 1), sat = 0 }
-local LOOK_LOW  = { tint = Color3.fromRGB(252, 253, 255), sat = -0.05 }
-local LOOK_MID  = { tint = Color3.fromRGB(247, 251, 255), sat = -0.11 }
-local LOOK_HIGH = { tint = Color3.fromRGB(243, 249, 255), sat = -0.17 }
+KCFG.LOOK_NORMAL = { tint = Color3.new(1, 1, 1), sat = 0 }
+KCFG.LOOK_LOW = { tint = Color3.fromRGB(252, 253, 255), sat = -0.05 }
+KCFG.LOOK_MID = { tint = Color3.fromRGB(247, 251, 255), sat = -0.11 }
+KCFG.LOOK_HIGH = { tint = Color3.fromRGB(243, 249, 255), sat = -0.17 }
 
 -- move = lama kamera meluncur ke jarak ini, hold = diam sebentar setelah sampai (tanpa loncat / potongan keras)
 local UP_STAGES = {
-	{ dist = ZOOM_2, move = 1.0, hold = 0.10, look = LOOK_LOW },
-	{ dist = ZOOM_3, move = 1.1, hold = 0.10, look = LOOK_MID },
-	{ dist = ZOOM_4, move = 1.3, hold = 0.30, look = LOOK_HIGH },
+	{ dist = KCFG.ZOOM_2, move = 1.0, hold = 0.10, look = KCFG.LOOK_LOW },
+	{ dist = KCFG.ZOOM_3, move = 1.1, hold = 0.10, look = KCFG.LOOK_MID },
+	{ dist = KCFG.ZOOM_4, move = 1.3, hold = 0.30, look = KCFG.LOOK_HIGH },
 }
 
 local DOWN_STAGES = {
-	{ dist = TURUN_1, move = 1.2, hold = 0.05, look = LOOK_MID },
-	{ dist = TURUN_2, move = 1.2, hold = 0.10, look = LOOK_LOW },
+	{ dist = KCFG.TURUN_1, move = 1.2, hold = 0.05, look = KCFG.LOOK_MID },
+	{ dist = KCFG.TURUN_2, move = 1.2, hold = 0.10, look = KCFG.LOOK_LOW },
 }
 
 local SFX_GTA = _K.sfxAsset("gta") -- satu suara untuk seluruh animasi TP
@@ -2897,14 +2898,14 @@ end
 -- Konversi koordinat map <-> dunia
 ----------------------------------------------------------------
 local function worldToUV(pos: Vector3): Vector2
-	local u = (pos.X - WORLD_MIN.X) / (WORLD_MAX.X - WORLD_MIN.X)
-	local v = (pos.Z - WORLD_MIN.Y) / (WORLD_MAX.Y - WORLD_MIN.Y)
+	local u = (pos.X - KCFG.WORLD_MIN.X) / (KCFG.WORLD_MAX.X - KCFG.WORLD_MIN.X)
+	local v = (pos.Z - KCFG.WORLD_MIN.Y) / (KCFG.WORLD_MAX.Y - KCFG.WORLD_MIN.Y)
 	return Vector2.new(math.clamp(u, 0, 1), math.clamp(v, 0, 1))
 end
 
 local function uvToWorldXZ(uv: Vector2): (number, number)
-	local x = WORLD_MIN.X + uv.X * (WORLD_MAX.X - WORLD_MIN.X)
-	local z = WORLD_MIN.Y + uv.Y * (WORLD_MAX.Y - WORLD_MIN.Y)
+	local x = KCFG.WORLD_MIN.X + uv.X * (KCFG.WORLD_MAX.X - KCFG.WORLD_MIN.X)
+	local z = KCFG.WORLD_MIN.Y + uv.Y * (KCFG.WORLD_MAX.Y - KCFG.WORLD_MIN.Y)
 	return x, z
 end
 
@@ -2945,7 +2946,7 @@ end
 ----------------------------------------------------------------
 -- Helper UI
 ----------------------------------------------------------------
-local HALF = Vector2.new(0.5, 0.5)
+KCFG.HALF = Vector2.new(0.5, 0.5)
 
 local function corner(parent: Instance, radius: number)
 	local c = Instance.new("UICorner")
@@ -2965,7 +2966,7 @@ local dotInfo = setmetatable({}, { __mode = "k" })
 local function makeDot(parent: Instance, size: number, color: Color3, z: number): Frame
 	local dot = Instance.new("Frame")
 	dot.Size = UDim2.fromOffset(size, size)
-	dot.AnchorPoint = HALF
+	dot.AnchorPoint = KCFG.HALF
 	dot.BackgroundColor3 = color
 	dot.BorderSizePixel = 0
 	dot.ZIndex = z
@@ -2994,10 +2995,10 @@ local function makeRoundButton(parent: Instance, text: string, size: UDim2, pos:
 	return b
 end
 
-local DARK = Color3.fromRGB(20, 22, 28)
-local GREY = Color3.fromRGB(40, 44, 54)
-local RED = Color3.fromRGB(235, 64, 52)
-local BLUE = Color3.fromRGB(60, 160, 255)
+KCFG.DARK = Color3.fromRGB(20, 22, 28)
+KCFG.GREY = Color3.fromRGB(40, 44, 54)
+KCFG.RED = Color3.fromRGB(235, 64, 52)
+KCFG.BLUE = Color3.fromRGB(60, 160, 255)
 
 ----------------------------------------------------------------
 -- Bangun UI
@@ -3013,7 +3014,7 @@ local miniFrame = Instance.new("Frame")
 miniFrame.Name = "MiniMap"
 miniFrame.AnchorPoint = Vector2.new(1, 0)
 miniFrame.Position = UDim2.new(1, -16, 0, 16)
-miniFrame.Size = UDim2.fromOffset(MINI_SIZE, MINI_SIZE)
+miniFrame.Size = UDim2.fromOffset(KCFG.MINI_SIZE, KCFG.MINI_SIZE)
 miniFrame.BackgroundTransparency = 1
 miniFrame.ClipsDescendants = true
 miniFrame.Parent = gui
@@ -3022,15 +3023,15 @@ corner(miniFrame, 14)
 local miniImage = Instance.new("ImageLabel")
 miniImage.BackgroundTransparency = 1
 miniImage.BorderSizePixel = 0
-miniImage.Image = MAP_IMAGE
+miniImage.Image = KCFG.MAP_IMAGE
 miniImage.ScaleType = Enum.ScaleType.Stretch
-miniImage.Size = UDim2.fromScale(MINI_ZOOM, MINI_ZOOM)
+miniImage.Size = UDim2.fromScale(KCFG.MINI_ZOOM, KCFG.MINI_ZOOM)
 miniImage.Parent = miniFrame
 
-local miniMarker = makeDot(miniImage, 8, RED, 3)
+local miniMarker = makeDot(miniImage, 8, KCFG.RED, 3)
 miniMarker.Visible = false
 
-local miniDot = makeDot(miniFrame, 10, BLUE, 5)
+local miniDot = makeDot(miniFrame, 10, KCFG.BLUE, 5)
 miniDot.Position = UDim2.fromScale(0.5, 0.5)
 
 local miniBtn = Instance.new("TextButton")
@@ -3044,7 +3045,7 @@ local overlay = Instance.new("Frame")
 overlay.Name = "FullMapOverlay"
 overlay.Size = UDim2.fromScale(1, 1)
 overlay.BackgroundColor3 = Color3.new(0, 0, 0)
-overlay.BackgroundTransparency = FULLMAP_DIM
+overlay.BackgroundTransparency = KCFG.FULLMAP_DIM
 overlay.Visible = false
 overlay.Active = true
 overlay.ZIndex = 2
@@ -3247,14 +3248,14 @@ local mapCanvas = Instance.new("ImageLabel")
 mapCanvas.Name = "Canvas"
 mapCanvas.BackgroundTransparency = 1
 mapCanvas.BorderSizePixel = 0
-mapCanvas.Image = MAP_IMAGE
+mapCanvas.Image = KCFG.MAP_IMAGE
 mapCanvas.ScaleType = Enum.ScaleType.Stretch
 mapCanvas.Active = false
 mapCanvas.ZIndex = 3
 mapCanvas.Parent = mapView
 
-local fullDot = makeDot(mapCanvas, 14, BLUE, 5)
-local marker = makeDot(mapCanvas, 18, RED, 6)
+local fullDot = makeDot(mapCanvas, 14, KCFG.BLUE, 5)
+local marker = makeDot(mapCanvas, 18, KCFG.RED, 6)
 marker.Visible = false
 
 local coordLabel = Instance.new("TextLabel")
@@ -3268,14 +3269,14 @@ coordLabel.TextColor3 = Color3.new(1, 1, 1)
 coordLabel.ZIndex = 4
 coordLabel.Parent = overlay
 
-local tpButton = makeRoundButton(overlay, "TELEPORT", UDim2.fromOffset(220, 48), UDim2.new(0.5, 0, 1, -20), Vector2.new(0.5, 1), RED, 4)
+local tpButton = makeRoundButton(overlay, "TELEPORT", UDim2.fromOffset(220, 48), UDim2.new(0.5, 0, 1, -20), Vector2.new(0.5, 1), KCFG.RED, 4)
 tpButton.Visible = false
 
-local closeButton = makeRoundButton(overlay, "X", UDim2.fromOffset(44, 44), UDim2.new(1, -20, 0, 20), Vector2.new(1, 0), GREY, 4)
+local closeButton = makeRoundButton(overlay, "X", UDim2.fromOffset(44, 44), UDim2.new(1, -20, 0, 20), Vector2.new(1, 0), KCFG.GREY, 4)
 
-local zoomInBtn = makeRoundButton(overlay, "+", UDim2.fromOffset(44, 44), UDim2.new(1, -20, 0.5, -52), Vector2.new(1, 0.5), GREY, 4)
-local zoomOutBtn = makeRoundButton(overlay, "-", UDim2.fromOffset(44, 44), UDim2.new(1, -20, 0.5, 0), Vector2.new(1, 0.5), GREY, 4)
-local meBtn = makeRoundButton(overlay, "Me", UDim2.fromOffset(44, 44), UDim2.new(1, -20, 0.5, 52), Vector2.new(1, 0.5), GREY, 4)
+local zoomInBtn = makeRoundButton(overlay, "+", UDim2.fromOffset(44, 44), UDim2.new(1, -20, 0.5, -52), Vector2.new(1, 0.5), KCFG.GREY, 4)
+local zoomOutBtn = makeRoundButton(overlay, "-", UDim2.fromOffset(44, 44), UDim2.new(1, -20, 0.5, 0), Vector2.new(1, 0.5), KCFG.GREY, 4)
+local meBtn = makeRoundButton(overlay, "Me", UDim2.fromOffset(44, 44), UDim2.new(1, -20, 0.5, 52), Vector2.new(1, 0.5), KCFG.GREY, 4)
 meBtn.TextSize = 16
 
 local flash = Instance.new("Frame")
@@ -3295,8 +3296,8 @@ dotLayer.Active = false
 dotLayer.ZIndex = 2
 dotLayer.Parent = overlay
 
-local espProgress = 0
-local espTarget = 0
+KCFG.espProgress = 0
+KCFG.espTarget = 0
 
 local function easeOutBack(x: number): number
 	local c1 = 1.70158
@@ -3316,11 +3317,11 @@ local function setDot(dot: Frame, x: number)
 end
 
 local function espX(order: number): number
-	return math.clamp(espProgress * (1 + 6 * FREE_ESP_STAGGER) - math.min(order, 6) * FREE_ESP_STAGGER, 0, 1)
+	return math.clamp(KCFG.espProgress * (1 + 6 * KCFG.FREE_ESP_STAGGER) - math.min(order, 6) * KCFG.FREE_ESP_STAGGER, 0, 1)
 end
 
-if FREE_MAP then
-	ESP_MINIMAP = false
+if KCFG.FREE_MAP then
+	KCFG.ESP_MINIMAP = false
 	miniImage.Visible = false
 	miniDot.Visible = false
 	miniMarker.Visible = false
@@ -3328,7 +3329,7 @@ if FREE_MAP then
 	overlay.BackgroundTransparency = 1
 	miniFrame.Size = UDim2.fromOffset(84, 40)
 	miniFrame.BackgroundTransparency = 1 -- invisible: only its Visible flag is used as the map state
-	miniFrame.BackgroundColor3 = GREY
+	miniFrame.BackgroundColor3 = KCFG.GREY
 	miniBtn.Text = ""
 	miniBtn.Font = Enum.Font.GothamBold
 	miniBtn.TextSize = 16
@@ -3342,30 +3343,30 @@ end
 ----------------------------------------------------------------
 local selectedWorld: Vector3? = nil
 local selectedUV: Vector2? = nil
-local busy = false
+KCFG.busy = false
 
-local zoom = 1
-local center = HALF
+KCFG.zoom = 1
+local center = KCFG.HALF
 
 local function updateCanvas()
-	local half = 0.5 / zoom
+	local half = 0.5 / KCFG.zoom
 	center = Vector2.new(math.clamp(center.X, half, 1 - half), math.clamp(center.Y, half, 1 - half))
-	mapCanvas.Size = UDim2.fromScale(zoom, zoom)
-	mapCanvas.Position = UDim2.fromScale(0.5 - center.X * zoom, 0.5 - center.Y * zoom)
+	mapCanvas.Size = UDim2.fromScale(KCFG.zoom, KCFG.zoom)
+	mapCanvas.Position = UDim2.fromScale(0.5 - center.X * KCFG.zoom, 0.5 - center.Y * KCFG.zoom)
 end
 
 local function setZoom(newZoom: number, anchorRel: Vector2?)
-	newZoom = math.clamp(newZoom, ZOOM_MIN, ZOOM_MAX)
-	local a = anchorRel or HALF
-	local uvUnder = center + (a - HALF) / zoom
-	zoom = newZoom
-	center = uvUnder - (a - HALF) / zoom
+	newZoom = math.clamp(newZoom, KCFG.ZOOM_MIN, KCFG.ZOOM_MAX)
+	local a = anchorRel or KCFG.HALF
+	local uvUnder = center + (a - KCFG.HALF) / KCFG.zoom
+	KCFG.zoom = newZoom
+	center = uvUnder - (a - KCFG.HALF) / KCFG.zoom
 	updateCanvas()
 end
 
 local function getPlayerUV(): Vector2
 	local root = getRoot()
-	return root and worldToUV(root.Position) or HALF
+	return root and worldToUV(root.Position) or KCFG.HALF
 end
 
 local function clearSelection()
@@ -3374,15 +3375,15 @@ local function clearSelection()
 	marker.Visible = false
 	miniMarker.Visible = false
 	tpButton.Visible = false
-	coordLabel.Text = if FREE_MAP then "Drag = geser  |  scroll / pinch = zoom  |  klik = pilih lokasi  |  klik 2x = teleport" else "Klik map untuk memilih lokasi  |  scroll = zoom, drag = geser"
+	coordLabel.Text = if KCFG.FREE_MAP then "Drag = geser  |  scroll / pinch = zoom  |  klik = pilih lokasi  |  klik 2x = teleport" else "Klik map untuk memilih lokasi  |  scroll = zoom, drag = geser"
 end
 
-local mapTransitioning = false
+KCFG.mapTransitioning = false
 local freeMapSet: (boolean, boolean?) -> () = function() end
 
 local function setMapOpen(open: boolean, instant: boolean?)
-	if FREE_MAP then
-		if mapTransitioning then return end
+	if KCFG.FREE_MAP then
+		if KCFG.mapTransitioning then return end
 		miniFrame.Visible = not open
 		freeMapSet(open, instant)
 		return
@@ -3390,7 +3391,7 @@ local function setMapOpen(open: boolean, instant: boolean?)
 	overlay.Visible = open
 	miniFrame.Visible = not open
 	if open then
-		zoom = 1
+		KCFG.zoom = 1
 		center = getPlayerUV()
 		updateCanvas()
 	end
@@ -3399,12 +3400,12 @@ end
 clearSelection()
 
 miniBtn.Activated:Connect(function()
-	if busy then return end
+	if KCFG.busy then return end
 	setMapOpen(true)
 end)
 
 closeButton.Activated:Connect(function()
-	if busy then return end
+	if KCFG.busy then return end
 	setMapOpen(false)
 end)
 
@@ -3413,17 +3414,17 @@ local restoreTreesFn: () -> () = function() end
 local freeCenterOnMe: () -> () = function() end
 
 zoomInBtn.Activated:Connect(function()
-	if FREE_MAP then freeZoomBy(1 / 1.5) return end
-	setZoom(zoom * 1.5)
+	if KCFG.FREE_MAP then freeZoomBy(1 / 1.5) return end
+	setZoom(KCFG.zoom * 1.5)
 end)
 
 zoomOutBtn.Activated:Connect(function()
-	if FREE_MAP then freeZoomBy(1.5) return end
-	setZoom(zoom / 1.5)
+	if KCFG.FREE_MAP then freeZoomBy(1.5) return end
+	setZoom(KCFG.zoom / 1.5)
 end)
 
 meBtn.Activated:Connect(function()
-	if FREE_MAP then freeCenterOnMe() return end
+	if KCFG.FREE_MAP then freeCenterOnMe() return end
 	center = getPlayerUV()
 	updateCanvas()
 end)
@@ -3435,7 +3436,7 @@ local function selectPoint(screenPos: Vector2)
 	local rel = (screenPos - mapView.AbsolutePosition) / mapView.AbsoluteSize
 	if rel.X < 0 or rel.X > 1 or rel.Y < 0 or rel.Y > 1 then return end
 
-	local uv = center + (rel - HALF) / zoom
+	local uv = center + (rel - KCFG.HALF) / KCFG.zoom
 	uv = Vector2.new(math.clamp(uv.X, 0, 1), math.clamp(uv.Y, 0, 1))
 	selectedUV = uv
 
@@ -3451,10 +3452,10 @@ local function selectPoint(screenPos: Vector2)
 	coordLabel.Text = string.format("X %d, Z %d   |   Jarak %d studs", x, z, dist)
 end
 
-local dragging = false
-local dragMoved = false
-local dragStartPos = Vector2.zero
-local dragStartCenter = HALF
+KCFG.dragging = false
+KCFG.dragMoved = false
+KCFG.dragStartPos = Vector2.zero
+local dragStartCenter = KCFG.HALF
 
 local function isPointer(input: InputObject): boolean
 	local t = input.UserInputType
@@ -3462,32 +3463,32 @@ local function isPointer(input: InputObject): boolean
 end
 
 mapView.InputBegan:Connect(function(input: InputObject)
-	if busy or not isPointer(input) then return end
-	dragging = true
-	dragMoved = false
-	dragStartPos = Vector2.new(input.Position.X, input.Position.Y)
+	if KCFG.busy or not isPointer(input) then return end
+	KCFG.dragging = true
+	KCFG.dragMoved = false
+	KCFG.dragStartPos = Vector2.new(input.Position.X, input.Position.Y)
 	dragStartCenter = center
 end)
 
 _C.track(UserInputService.InputChanged:Connect(function(input: InputObject)
-	if not dragging then return end
+	if not KCFG.dragging then return end
 	local t = input.UserInputType
 	if t ~= Enum.UserInputType.MouseMovement and t ~= Enum.UserInputType.Touch then return end
 
-	local delta = Vector2.new(input.Position.X, input.Position.Y) - dragStartPos
+	local delta = Vector2.new(input.Position.X, input.Position.Y) - KCFG.dragStartPos
 	if delta.Magnitude > 6 then
-		dragMoved = true
+		KCFG.dragMoved = true
 	end
-	if dragMoved then
-		center = dragStartCenter - (delta / mapView.AbsoluteSize) / zoom
+	if KCFG.dragMoved then
+		center = dragStartCenter - (delta / mapView.AbsoluteSize) / KCFG.zoom
 		updateCanvas()
 	end
 end))
 
 _C.track(UserInputService.InputEnded:Connect(function(input: InputObject)
-	if not dragging or not isPointer(input) then return end
-	dragging = false
-	if not dragMoved and not busy then
+	if not KCFG.dragging or not isPointer(input) then return end
+	KCFG.dragging = false
+	if not KCFG.dragMoved and not KCFG.busy then
 		selectPoint(Vector2.new(input.Position.X, input.Position.Y))
 	end
 end))
@@ -3497,7 +3498,7 @@ mapView.InputChanged:Connect(function(input: InputObject)
 	local mouse = UserInputService:GetMouseLocation()
 	local rel = (mouse - mapView.AbsolutePosition) / mapView.AbsoluteSize
 	local factor = input.Position.Z > 0 and 1.25 or 0.8
-	setZoom(zoom * factor, rel)
+	setZoom(KCFG.zoom * factor, rel)
 end)
 
 ----------------------------------------------------------------
@@ -3508,15 +3509,15 @@ _C.track(RunService.Heartbeat:Connect(function()
 	if not root then return end
 	local uv = worldToUV(root.Position)
 
-	if not FREE_MAP then fullDot.Position = UDim2.fromScale(uv.X, uv.Y) end
+	if not KCFG.FREE_MAP then fullDot.Position = UDim2.fromScale(uv.X, uv.Y) end
 
-	miniImage.Position = UDim2.fromScale(0.5 - uv.X * MINI_ZOOM, 0.5 - uv.Y * MINI_ZOOM)
+	miniImage.Position = UDim2.fromScale(0.5 - uv.X * KCFG.MINI_ZOOM, 0.5 - uv.Y * KCFG.MINI_ZOOM)
 end))
 
 ----------------------------------------------------------------
 -- Animasi teleport
 ----------------------------------------------------------------
-local HALF_PI = math.pi / 2
+KCFG.HALF_PI = math.pi / 2
 
 local function smooth(a: number): number
 	return a * a * (3 - 2 * a)
@@ -3529,8 +3530,8 @@ end
 -- bentuk kilau / blur: naik halus (FLASH_ATTACK) lalu turun halus (FLASH_DECAY), tanpa sudut tajam
 local function pulseCurve(t: number): number
 	if t <= 0 then return 0 end
-	if t < FLASH_ATTACK then return smooth(t / FLASH_ATTACK) end
-	local u = 1 - (t - FLASH_ATTACK) / FLASH_DECAY
+	if t < KCFG.FLASH_ATTACK then return smooth(t / KCFG.FLASH_ATTACK) end
+	local u = 1 - (t - KCFG.FLASH_ATTACK) / KCFG.FLASH_DECAY
 	if u <= 0 then return 0 end
 	return u * u * (3 - 2 * u)
 end
@@ -3587,23 +3588,23 @@ local APPROACH_CURVE = velocityCurve(10.0, 0.16)
 local LIFT_CURVE = velocityCurve(10.0, 0.28)
 
 local function panCurve(u: number): number
-	local n = #PAN_CURVE - 1
+	local n = #KCFG.PAN_CURVE - 1
 	local f = math.clamp(u, 0, 1) * n
 	local i = math.min(math.floor(f), n - 1)
 	local k = f - i
-	return PAN_CURVE[i + 1] + (PAN_CURVE[i + 2] - PAN_CURVE[i + 1]) * k
+	return KCFG.PAN_CURVE[i + 1] + (KCFG.PAN_CURVE[i + 2] - KCFG.PAN_CURVE[i + 1]) * k
 end
 
-local PAN_PEAK_SLOPE = 0
+KCFG.PAN_PEAK_SLOPE = 0
 for i = 0, 100 do
 	local u = i / 100
 	local sl = (panCurve(math.min(u + 0.02, 1)) - panCurve(math.max(u - 0.02, 0))) / 0.04
-	PAN_PEAK_SLOPE = math.max(PAN_PEAK_SLOPE, sl)
+	KCFG.PAN_PEAK_SLOPE = math.max(KCFG.PAN_PEAK_SLOPE, sl)
 end
 
 local function panSpeed(u: number): number
 	local sl = (panCurve(math.min(u + 0.02, 1)) - panCurve(math.max(u - 0.02, 0))) / 0.04
-	return math.clamp(sl / PAN_PEAK_SLOPE, 0, 1)
+	return math.clamp(sl / KCFG.PAN_PEAK_SLOPE, 0, 1)
 end
 
 local function orbitCFrame(target: Vector3, yaw: number, pitch: number, dist: number): CFrame
@@ -3614,14 +3615,14 @@ local function orbitCFrame(target: Vector3, yaw: number, pitch: number, dist: nu
 end
 
 local function runPhase(duration: number, step: (number, number, number) -> ())
-	local real = duration * TIME_SCALE
+	local real = duration * KCFG.TIME_SCALE
 	local t0 = os.clock()
 	local last = t0
 	repeat
 		RunService.RenderStepped:Wait()
 		local now = os.clock()
 		local a = math.clamp((now - t0) / real, 0, 1)
-		step(a, a * duration, (now - last) / TIME_SCALE)
+		step(a, a * duration, (now - last) / KCFG.TIME_SCALE)
 		last = now
 	until a >= 1
 end
@@ -3663,10 +3664,10 @@ local function listPlayerChars(): {Instance}
 end
 
 local function isBarrier(p: BasePart): boolean
-	if not ANTI_BARRIER then return false end
+	if not KCFG.ANTI_BARRIER then return false end
 	if p.Transparency >= 0.9 and p.CanCollide then return true end
 	local n = p.Name:lower()
-	for _, w in ipairs(BARRIER_NAMES) do
+	for _, w in ipairs(KCFG.BARRIER_NAMES) do
 		if n:find(w, 1, true) then return true end
 	end
 	return false
@@ -3707,7 +3708,7 @@ local function findSafeSpot(x: number, z: number, fallbackY: number): (number, n
 
 	local function tryAt(px: number, pz: number): number?
 		tries += 1
-		if tries % SAFE_TRY_EVERY == 0 then task.wait() end
+		if tries % KCFG.SAFE_TRY_EVERY == 0 then task.wait() end
 		local gy = findGroundAt(px, pz, ignore)
 		if gy and isClear(px, gy, pz, ignore) then return gy end
 		return nil
@@ -3716,16 +3717,16 @@ local function findSafeSpot(x: number, z: number, fallbackY: number): (number, n
 	local gy = tryAt(x, z)
 	if gy then return x, z, gy end
 
-	if ANTI_BARRIER then
-		for r = 3, SAFE_SEARCH_RADIUS, 3 do
+	if KCFG.ANTI_BARRIER then
+		for r = 3, KCFG.SAFE_SEARCH_RADIUS, 3 do
 			for k = 0, 11 do
-				if tries >= SAFE_MAX_TRIES then break end
+				if tries >= KCFG.SAFE_MAX_TRIES then break end
 				local a = k * math.pi / 6
 				local px, pz = x + math.cos(a) * r, z + math.sin(a) * r
 				local g = tryAt(px, pz)
 				if g then return px, pz, g end
 			end
-			if tries >= SAFE_MAX_TRIES then break end
+			if tries >= KCFG.SAFE_MAX_TRIES then break end
 		end
 	end
 
@@ -3748,14 +3749,14 @@ function _C.launcherQuiet(maxClose: number?)
 end
 
 local function teleportTo(x: number, z: number, destY: number?)
-	if busy then return end
+	if KCFG.busy then return end
 
 	local char = player.Character
 	local root = getRoot()
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not (char and root and hum) then return end
 
-	busy = true
+	KCFG.busy = true
 	_C.btnsOn = false -- tombol + / - / Me ikut keluar halus bersama dock
 
 	-- v52 ANTI-DELAY: semua yang lambat dikerjakan SEKARANG, paralel dengan animasi (dulu baru mulai setelah ayunan kamera):
@@ -3792,7 +3793,7 @@ local function teleportTo(x: number, z: number, destY: number?)
 		_C.closeCut = true
 		setMapOpen(false)
 		local waited = 0
-		repeat waited += task.wait() until not mapTransitioning or waited > 4
+		repeat waited += task.wait() until not KCFG.mapTransitioning or waited > 4
 		_C.closeCut = false
 	else
 		setMapOpen(false, true) -- instan, tanpa yield: kamera avatar tidak sempat tampil
@@ -3831,8 +3832,8 @@ local function teleportTo(x: number, z: number, destY: number?)
 	local yaw0 = math.atan2(offset.X, offset.Z)
 
 	local H = SKY_HEIGHT
-	local dEnd = ZOOM_NORMAL > 0 and ZOOM_NORMAL or d0
-	local dRef = ZOOM_NORMAL > 0 and ZOOM_NORMAL or 12.5
+	local dEnd = KCFG.ZOOM_NORMAL > 0 and KCFG.ZOOM_NORMAL or d0
+	local dRef = KCFG.ZOOM_NORMAL > 0 and KCFG.ZOOM_NORMAL or 12.5
 	local logRange = math.log(H / dRef)
 	local hWeight = 1
 
@@ -3967,7 +3968,7 @@ local function teleportTo(x: number, z: number, destY: number?)
 		camera.CFrame = orbitCFrame(target, yaw, pitch, d) * CFrame.Angles(sx, sy, sz)
 
 		local heavyMul = 1 + cutHeavy * (G.LENS_HEAVY - 1)
-		blur.Size = math.clamp(math.max(BLUR_REST * h + G.CUT_BLUR * kick + G.LENS_BLUR * lens * heavyMul, extraBlur), 0, 56)
+		blur.Size = math.clamp(math.max(KCFG.BLUR_REST * h + G.CUT_BLUR * kick + G.LENS_BLUR * lens * heavyMul, extraBlur), 0, 56)
 		dof.FarIntensity = math.clamp(G.LENS_DOF * lens * heavyMul, 0, 1)
 		bloom.Intensity = G.CUT_BLOOM * kick
 		cc.TintColor = tint
@@ -3975,7 +3976,7 @@ local function teleportTo(x: number, z: number, destY: number?)
 		cc.Contrast = con
 		cc.Brightness = bri + G.CUT_BRIGHT * kick
 		flash.BackgroundTransparency = 1 - G.CUT_FLASH * kick
-		camera.FieldOfView = originalFov + (SKY_FOV - originalFov) * h + G.CUT_FOV * kick
+		camera.FieldOfView = originalFov + (KCFG.SKY_FOV - originalFov) * h + G.CUT_FOV * kick
 		applyFx(kick, vig)
 	end
 
@@ -3993,7 +3994,7 @@ local function teleportTo(x: number, z: number, destY: number?)
 		local yEnd = yaw + (yawDrift or 0)
 		if duration <= 0 then return d, yaw end
 		phase(T(duration), function(a)
-			render(target, yaw + (yEnd - yaw) * a, HALF_PI, d * drift ^ a)
+			render(target, yaw + (yEnd - yaw) * a, KCFG.HALF_PI, d * drift ^ a)
 		end)
 		return d * drift, yEnd
 	end
@@ -4003,7 +4004,7 @@ local function teleportTo(x: number, z: number, destY: number?)
 		fadeLookTo(look, T(duration))
 		phase(T(duration), function(a)
 			extraBlur = G.GLIDE_BLUR * math.sin(math.pi * a)
-			render(target, yaw, HALF_PI, dA * (dB / dA) ^ smoother(a))
+			render(target, yaw, KCFG.HALF_PI, dA * (dB / dA) ^ smoother(a))
 		end)
 		extraBlur = 0
 		return dB
@@ -4017,7 +4018,7 @@ local function teleportTo(x: number, z: number, destY: number?)
 			local e = 0.55 * (1 - (1 - a) ^ 2.5) + 0.45 * smoother(a)
 			extraBlur = G.SLIDE_BLUR * math.sin(math.pi * a)
 			shakeExtra = G.SHAKE_SLIDE * math.sin(math.pi * a)
-			render(a0:Lerp(a1, e), yaw, HALF_PI, d)
+			render(a0:Lerp(a1, e), yaw, KCFG.HALF_PI, d)
 		end)
 		extraBlur = 0
 		shakeExtra = 0
@@ -4051,7 +4052,7 @@ local function teleportTo(x: number, z: number, destY: number?)
 			local yawB = shortestAngle(0 - yaw0)
 			phase(T(G.SWING_TIME), function(a)
 				local e = smoother(a)
-				render(startTarget, yaw0 + yawB * e, pitch0 + (HALF_PI - pitch0) * e, d0 * (first.dist / d0) ^ e)
+				render(startTarget, yaw0 + yawB * e, pitch0 + (KCFG.HALF_PI - pitch0) * e, d0 * (first.dist / d0) ^ e)
 			end)
 		end
 
@@ -4079,7 +4080,7 @@ local function teleportTo(x: number, z: number, destY: number?)
 		slide(startTarget, panTarget, yaw, d, slideSec)
 		d, yaw = hold(panTarget, d, yaw, G.DEST_HOLD, G.DEST_DRIFT, G.DEST_YAW)
 		while not landReady and os.clock() - topT0 < 8 do
-			phase(0.1, function() render(panTarget, yaw, HALF_PI, d) end)
+			phase(0.1, function() render(panTarget, yaw, KCFG.HALF_PI, d) end)
 		end
 
 		-- pindah ke tujuan di balik potongan keras berikutnya
@@ -4114,7 +4115,7 @@ local function teleportTo(x: number, z: number, destY: number?)
 			hWeight = 1 - smooth(a)
 			render(destTarget,
 				yaw + (yawEnd - yaw) * s,
-				HALF_PI + (pitch0 - HALF_PI) * s,
+				KCFG.HALF_PI + (pitch0 - KCFG.HALF_PI) * s,
 				nearD * (dEnd / nearD) ^ s)
 		end)
 
@@ -4135,8 +4136,8 @@ local function teleportTo(x: number, z: number, destY: number?)
 		local seen = _C.viewOnly and _C.target and _C.target.Character
 		camera.CameraSubject = seen and seen:FindFirstChildOfClass("Humanoid") or hum
 	end
-	if ok and ZOOM_NORMAL > 0 then
-		setRobloxZoom(ZOOM_NORMAL, 0)
+	if ok and KCFG.ZOOM_NORMAL > 0 then
+		setRobloxZoom(KCFG.ZOOM_NORMAL, 0)
 	end
 	blur:Destroy()
 	dof:Destroy()
@@ -4155,16 +4156,16 @@ local function teleportTo(x: number, z: number, destY: number?)
 	miniFrame.Visible = true
 	_C.hiding = false
 	if _C.env.KabutLauncherPillIn then _C.env.KabutLauncherPillIn() end
-	busy = false
+	KCFG.busy = false
 end
 
 tpButton.Activated:Connect(function()
-	if FREE_MAP then
-		if busy or not selectedWorld then return end
+	if KCFG.FREE_MAP then
+		if KCFG.busy or not selectedWorld then return end
 		teleportTo(selectedWorld.X, selectedWorld.Z, selectedWorld.Y)
 		return
 	end
-	if busy or not selectedUV then return end
+	if KCFG.busy or not selectedUV then return end
 	local x, z = uvToWorldXZ(selectedUV)
 	teleportTo(x, z)
 end)
@@ -4195,8 +4196,8 @@ local function computeBounds()
 	if minX == math.huge then return end
 	local half = math.max(maxX - minX, maxZ - minZ) / 2
 	local center = Vector2.new((minX + maxX) / 2, (minZ + maxZ) / 2)
-	WORLD_MIN = center - Vector2.new(half, half)
-	WORLD_MAX = center + Vector2.new(half, half)
+	KCFG.WORLD_MIN = center - Vector2.new(half, half)
+	KCFG.WORLD_MAX = center + Vector2.new(half, half)
 end
 
 local natureCache = setmetatable({}, { __mode = "k" })
@@ -4216,7 +4217,7 @@ local function isGreen(c: Color3): boolean
 end
 
 local function partIsLeafy(part: BasePart): boolean
-	return TREE_MATERIALS[part.Material] == true or (SKIP_GREEN and isGreen(part.Color)) or nameIsNature(part, TREE_WORDS)
+	return KCFG.TREE_MATERIALS[part.Material] == true or (KCFG.SKIP_GREEN and isGreen(part.Color)) or nameIsNature(part, KCFG.TREE_WORDS)
 end
 
 local function isTreeModel(model: Model): boolean
@@ -4224,7 +4225,7 @@ local function isTreeModel(model: Model): boolean
 	if c ~= nil then return c end
 	c = false
 	local okSize, ext = pcall(function() return model:GetExtentsSize() end)
-	if okSize and math.max(ext.X, ext.Y, ext.Z) <= TREE_MODEL_MAX_SIZE then
+	if okSize and math.max(ext.X, ext.Y, ext.Z) <= KCFG.TREE_MODEL_MAX_SIZE then
 		local count = 0
 		for _, d in ipairs(model:GetDescendants()) do
 			if d:IsA("BasePart") then
@@ -4242,7 +4243,7 @@ local function isNature(inst: Instance, mat: Enum.Material): boolean
 	local c = natureCache[inst]
 	if c ~= nil then return c end
 	c = false
-	if SKIP_MATERIALS[(inst :: BasePart).Material] or partIsLeafy(inst :: BasePart) or nameIsNature(inst) then
+	if KCFG.SKIP_MATERIALS[(inst :: BasePart).Material] or partIsLeafy(inst :: BasePart) or nameIsNature(inst) then
 		c = true
 	else
 		local node: Instance? = inst.Parent
@@ -4251,7 +4252,7 @@ local function isNature(inst: Instance, mat: Enum.Material): boolean
 			if nameIsNature(node) then c = true break end
 			node = node.Parent
 		end
-		if not c and SKIP_TREE_MODELS then
+		if not c and KCFG.SKIP_TREE_MODELS then
 			node = inst.Parent
 			for _ = 1, 4 do
 				if not node or node == workspace then break end
@@ -4272,43 +4273,43 @@ local function isRoad(inst: Instance, mat: Enum.Material): boolean
 		byName = false
 		local n = inst.Name:lower()
 		local pn = if inst.Parent then inst.Parent.Name:lower() else ""
-		for _, w in ipairs(ROAD_WORDS) do
+		for _, w in ipairs(KCFG.ROAD_WORDS) do
 			if n:find(w, 1, true) or pn:find(w, 1, true) then byName = true break end
 		end
 		nameRoadCache[inst] = byName
 	end
-	return byName or ROAD_MATERIALS[mat] == true
+	return byName or KCFG.ROAD_MATERIALS[mat] == true
 end
 
 local function stylize(base: Color3, inst: Instance, mat: Enum.Material): Color3
-	if MAP_STYLE == "color" then return base end
-	if MAP_STYLE == "mono" then
+	if KCFG.MAP_STYLE == "color" then return base end
+	if KCFG.MAP_STYLE == "mono" then
 		local l = 0.299 * base.R + 0.587 * base.G + 0.114 * base.B
 		l = math.clamp((l - 0.5) * 1.35 + 0.5, 0, 1)
 		return Color3.new(l, l, l)
 	end
 	if inst:IsA("Terrain") then
-		if mat == Enum.Material.Water then return GTA_WATER end
-		if ROAD_MATERIALS[mat] then return GTA_ROAD end
-		return GTA_GROUND
+		if mat == Enum.Material.Water then return KCFG.GTA_WATER end
+		if KCFG.ROAD_MATERIALS[mat] then return KCFG.GTA_ROAD end
+		return KCFG.GTA_GROUND
 	end
-	if isRoad(inst, mat) then return GTA_ROAD end
+	if isRoad(inst, mat) then return KCFG.GTA_ROAD end
 	local s = (inst :: BasePart).Size
-	if s.X > 500 and s.Z > 500 then return GTA_GROUND end
-	return GTA_BUILDING
+	if s.X > 500 and s.Z > 500 then return KCFG.GTA_GROUND end
+	return KCFG.GTA_BUILDING
 end
 
 local scanParams = RaycastParams.new()
 scanParams.FilterType = Enum.RaycastFilterType.Exclude
-local scanBase = {}
+KCFG.scanBase = {}
 
 local function refreshScan()
-	scanBase = ignoreList()
-	scanParams.FilterDescendantsInstances = scanBase
+	KCFG.scanBase = ignoreList()
+	scanParams.FilterDescendantsInstances = KCFG.scanBase
 end
 
 local function finish(c: Color3, y: number, extra: {Instance}?): (Color3, number)
-	if extra then scanParams.FilterDescendantsInstances = scanBase end
+	if extra then scanParams.FilterDescendantsInstances = KCFG.scanBase end
 	return c, y
 end
 
@@ -4326,7 +4327,7 @@ local function floorKind(inst: BasePart): string?
 	else
 		local named = false
 		local n = inst.Name:lower()
-		for _, w in ipairs(FLOOR_WORDS) do
+		for _, w in ipairs(KCFG.FLOOR_WORDS) do
 			if n:find("%f[%a]" .. w) then named = true break end
 		end
 		local cf = inst.CFrame
@@ -4335,7 +4336,7 @@ local function floorKind(inst: BasePart): string?
 		if ay >= ax and ay >= az then t, w1, w2 = s.Y, s.X, s.Z
 		elseif ax >= az then t, w1, w2 = s.X, s.Y, s.Z
 		else t, w1, w2 = s.Z, s.X, s.Y end
-		if named or (t <= FLOOR_MAX_THICKNESS and w1 >= FLOOR_MIN_WIDTH and w2 >= FLOOR_MIN_WIDTH) then
+		if named or (t <= KCFG.FLOOR_MAX_THICKNESS and w1 >= KCFG.FLOOR_MIN_WIDTH and w2 >= KCFG.FLOOR_MIN_WIDTH) then
 			result = "floor"
 		end
 	end
@@ -4354,8 +4355,8 @@ local function floorColorAt(x: number, z: number): (Color3, number)
 		local inst = hit.Instance
 		if inst:IsA("Terrain") then
 			local m = hit.Material
-			if not SKIP_TERRAIN[m] and hit.Normal.Y > 0.5 then
-				terrC = if MAP_STYLE == "color" then inst:GetMaterialColor(m) else stylize(inst:GetMaterialColor(m), inst, m)
+			if not KCFG.SKIP_TERRAIN[m] and hit.Normal.Y > 0.5 then
+				terrC = if KCFG.MAP_STYLE == "color" then inst:GetMaterialColor(m) else stylize(inst:GetMaterialColor(m), inst, m)
 				terrY = hit.Position.Y
 			end
 			break
@@ -4367,65 +4368,65 @@ local function floorColorAt(x: number, z: number): (Color3, number)
 				if kind == "floor" and isNature(inst, hit.Material) then
 					local n = inst.Name:lower()
 					skip = true
-					for _, w in ipairs(FLOOR_WORDS) do
+					for _, w in ipairs(KCFG.FLOOR_WORDS) do
 						if n:find("%f[%a]" .. w) then skip = false break end
 					end
 				end
 				if not skip and (partY == nil or hit.Position.Y < partY) then
 					partY = hit.Position.Y
-					if MAP_STYLE == "gta" then
-						partC = if kind == "road" then GTA_ROAD elseif kind == "ground" then GTA_GROUND else GTA_FLOOR
+					if KCFG.MAP_STYLE == "gta" then
+						partC = if kind == "road" then KCFG.GTA_ROAD elseif kind == "ground" then KCFG.GTA_GROUND else KCFG.GTA_FLOOR
 					else
 						partC = stylize(inst.Color, inst, hit.Material)
 					end
 				end
 			end
 		end
-		if not ignore then ignore = table.clone(scanBase) end
+		if not ignore then ignore = table.clone(KCFG.scanBase) end
 		table.insert(ignore, inst)
 		params.FilterDescendantsInstances = ignore
 	end
-	if ignore then scanParams.FilterDescendantsInstances = scanBase end
+	if ignore then scanParams.FilterDescendantsInstances = KCFG.scanBase end
 	if partC then return partC, partY :: number end
 	if terrC then return terrC, terrY :: number end
-	return DARK, -math.huge
+	return KCFG.DARK, -math.huge
 end
 
 local function colorAt(x: number, z: number): (Color3, number)
-	if MAP_FLOOR_ONLY then return floorColorAt(x, z) end
+	if KCFG.MAP_FLOOR_ONLY then return floorColorAt(x, z) end
 	local params = scanParams
 	local ignore = nil
 	for _ = 1, 10 do
 		local hit = workspace:Raycast(Vector3.new(x, 5000, z), Vector3.new(0, -10000, 0), params)
 		if not hit then break end
 		local inst = hit.Instance
-		if MAP_SKIP_NATURE and not MAP_ROADS_ONLY then
+		if KCFG.MAP_SKIP_NATURE and not KCFG.MAP_ROADS_ONLY then
 			if inst:IsA("Terrain") then
-				if SKIP_TERRAIN[hit.Material] then return finish(DARK, -math.huge, ignore) end
+				if KCFG.SKIP_TERRAIN[hit.Material] then return finish(KCFG.DARK, -math.huge, ignore) end
 			elseif inst.Transparency < 0.8 and not isRoad(inst, hit.Material) and isNature(inst, hit.Material) then
-				if not ignore then ignore = table.clone(scanBase) end
+				if not ignore then ignore = table.clone(KCFG.scanBase) end
 				table.insert(ignore, inst)
 				params.FilterDescendantsInstances = ignore
 				continue
 			end
 		end
-		if MAP_ROADS_ONLY then
+		if KCFG.MAP_ROADS_ONLY then
 			if inst:IsA("Terrain") then
 				local m = hit.Material
-				if DIRT_MATERIALS[m] or ROAD_MATERIALS[m] then
-					local c = if MAP_STYLE == "color" then inst:GetMaterialColor(m) else GTA_ROAD
+				if KCFG.DIRT_MATERIALS[m] or KCFG.ROAD_MATERIALS[m] then
+					local c = if KCFG.MAP_STYLE == "color" then inst:GetMaterialColor(m) else KCFG.GTA_ROAD
 					return finish(c, hit.Position.Y, ignore)
 				end
-				return finish(DARK, -math.huge, ignore)
+				return finish(KCFG.DARK, -math.huge, ignore)
 			end
 			if inst.Transparency < 0.8 then
 				local s = (inst :: BasePart).Size
 				local huge = s.X > 500 and s.Z > 500
 				if not huge and isRoad(inst, hit.Material) then
-					local c = if MAP_STYLE == "color" then inst.Color else GTA_ROAD
+					local c = if KCFG.MAP_STYLE == "color" then inst.Color else KCFG.GTA_ROAD
 					return finish(c, hit.Position.Y, ignore)
 				end
-				return finish(DARK, -math.huge, ignore)
+				return finish(KCFG.DARK, -math.huge, ignore)
 			end
 		end
 		if inst:IsA("Terrain") then
@@ -4435,22 +4436,22 @@ local function colorAt(x: number, z: number): (Color3, number)
 		if inst.Transparency < 0.8 then
 			return finish(stylize(inst.Color, inst, hit.Material), hit.Position.Y, ignore)
 		end
-		if not ignore then ignore = table.clone(scanBase) end
+		if not ignore then ignore = table.clone(KCFG.scanBase) end
 		table.insert(ignore, inst)
 		params.FilterDescendantsInstances = ignore
 	end
-	return finish(DARK, -math.huge, ignore)
+	return finish(KCFG.DARK, -math.huge, ignore)
 end
 
 local sliceStart = os.clock()
 local function maybeYield()
-	if (os.clock() - sliceStart) * 1000 >= BUILD_BUDGET_MS then
+	if (os.clock() - sliceStart) * 1000 >= KCFG.BUILD_BUDGET_MS then
 		task.wait()
 		sliceStart = os.clock()
 	end
 end
 
-local GRAY_STYLE = MAP_STYLE ~= "color"
+local GRAY_STYLE = KCFG.MAP_STYLE ~= "color"
 
 local function buildStripMap()
 	local holder = Instance.new("Frame")
@@ -4459,14 +4460,14 @@ local function buildStripMap()
 	holder.BackgroundTransparency = 1
 	holder.ZIndex = 1
 
-	local size = WORLD_MAX - WORLD_MIN
+	local size = KCFG.WORLD_MAX - KCFG.WORLD_MIN
 	local function addStrip(row: number, from: number, to: number, color: Color3 | boolean)
 		if not color then return end
 		local f = Instance.new("Frame")
 		f.BorderSizePixel = 0
 		f.BackgroundColor3 = color
-		f.Position = UDim2.fromScale(from / AUTO_RES, row / AUTO_RES)
-		f.Size = UDim2.new((to - from) / AUTO_RES, 1, 1 / AUTO_RES, 1)
+		f.Position = UDim2.fromScale(from / KCFG.AUTO_RES, row / KCFG.AUTO_RES)
+		f.Size = UDim2.new((to - from) / KCFG.AUTO_RES, 1, 1 / KCFG.AUTO_RES, 1)
 		f.Parent = holder
 	end
 
@@ -4488,13 +4489,13 @@ local function buildStripMap()
 
 	local lastRow = {}
 	refreshScan()
-	for row = 0, AUTO_RES - 1 do
+	for row = 0, KCFG.AUTO_RES - 1 do
 		if row % 16 == 0 then refreshScan() end
-		local z = WORLD_MIN.Y + (row + 0.5) / AUTO_RES * size.Y
+		local z = KCFG.WORLD_MIN.Y + (row + 0.5) / KCFG.AUTO_RES * size.Y
 		local leftY = nil
 		local start, current = 0, nil
-		for col = 0, AUTO_RES - 1 do
-			local x = WORLD_MIN.X + (col + 0.5) / AUTO_RES * size.X
+		for col = 0, KCFG.AUTO_RES - 1 do
+			local x = KCFG.WORLD_MIN.X + (col + 0.5) / KCFG.AUTO_RES * size.X
 			local base, y = colorAt(x, z)
 			local color = if y == -math.huge then false else shade(base, y, lastRow[col], leftY)
 			lastRow[col], leftY = y, y
@@ -4505,7 +4506,7 @@ local function buildStripMap()
 				start, current = col, color
 			end
 		end
-		addStrip(row, start, AUTO_RES, current)
+		addStrip(row, start, KCFG.AUTO_RES, current)
 		maybeYield()
 	end
 
@@ -4519,7 +4520,7 @@ local function buildStripMap()
 end
 
 local function buildHDMap(): boolean
-	local res = AUTO_HD_RES
+	local res = KCFG.AUTO_HD_RES
 	local okImg, img = pcall(function()
 		return AssetService:CreateEditableImage({ Size = Vector2.new(res, res) })
 	end)
@@ -4535,7 +4536,7 @@ local function buildHDMap(): boolean
 		return false
 	end
 
-	local size = WORLD_MAX - WORLD_MIN
+	local size = KCFG.WORLD_MAX - KCFG.WORLD_MIN
 	local function shade(c: Color3, y: number, upY: number, leftY: number): Color3
 		local u = if upY == -math.huge then y else upY
 		local l = if leftY == -math.huge then y else leftY
@@ -4582,11 +4583,11 @@ local function buildHDMap(): boolean
 	refreshScan()
 	for row = 0, res - 1 do
 		if row % 16 == 0 then refreshScan() end
-		local z = WORLD_MIN.Y + (row + 0.5) / res * size.Y
+		local z = KCFG.WORLD_MIN.Y + (row + 0.5) / res * size.Y
 		local buf = buffer.create(res * 4)
 		leftY = -math.huge
 		for col = 0, res - 1 do
-			local x = WORLD_MIN.X + (col + 0.5) / res * size.X
+			local x = KCFG.WORLD_MIN.X + (col + 0.5) / res * size.X
 			local base, y = colorAt(x, z)
 			local i = col * 4
 			if y ~= -math.huge then
@@ -4604,7 +4605,7 @@ local function buildHDMap(): boolean
 		maybeYield()
 	end
 
-	if MAP_SHADOW <= 0 and MAP_DEPTH <= 0 then return true end
+	if KCFG.MAP_SHADOW <= 0 and KCFG.MAP_DEPTH <= 0 then return true end
 
 	local function boxBlur(src: {number}, r: number): {number}
 		local win = 2 * r + 1
@@ -4639,14 +4640,14 @@ local function buildHDMap(): boolean
 	local blurR = math.max(2, math.round(res * 0.008))
 	local soft = boxBlur(boxBlur(mask, blurR), blurR)
 	local offX = math.round(res * 0.010)
-	local offY = MAP_DEPTH + math.round(res * 0.012)
+	local offY = KCFG.MAP_DEPTH + math.round(res * 0.012)
 
 	for row = 0, res - 1 do
 		local buf = rowBuf[row]
 		for col = 0, res - 1 do
 			if mask[row * res + col + 1] == 0 then
 				local done = false
-				for d = 1, MAP_DEPTH do
+				for d = 1, KCFG.MAP_DEPTH do
 					local srow = row - d
 					if srow < 0 then break end
 					if mask[srow * res + col + 1] == 1 then
@@ -4660,10 +4661,10 @@ local function buildHDMap(): boolean
 						break
 					end
 				end
-				if not done and MAP_SHADOW > 0 then
+				if not done and KCFG.MAP_SHADOW > 0 then
 					local sx, sy = col - offX, row - offY
 					if sx >= 0 and sx < res and sy >= 0 and sy < res then
-						local a = math.clamp(soft[sy * res + sx + 1] * MAP_SHADOW, 0, 1)
+						local a = math.clamp(soft[sy * res + sx + 1] * KCFG.MAP_SHADOW, 0, 1)
 						if a > 0.01 then
 							local i = col * 4
 							buffer.writeu8(buf, i, 0)
@@ -4686,22 +4687,22 @@ end
 local function buildAutoMap()
 	if not game:IsLoaded() then game.Loaded:Wait() end
 	task.wait(2)
-	if AUTO_BOUNDS then computeBounds() end
-	if AUTO_HD and buildHDMap() then return end
+	if KCFG.AUTO_BOUNDS then computeBounds() end
+	if KCFG.AUTO_HD and buildHDMap() then return end
 	buildStripMap()
 end
 
-if MAP_IMAGE == "rbxassetid://0" and not FREE_MAP then
+if KCFG.MAP_IMAGE == "rbxassetid://0" and not KCFG.FREE_MAP then
 	task.spawn(buildAutoMap)
 end
 
 ----------------------------------------------------------------
 -- MODE KAMERA ATAS
 ----------------------------------------------------------------
-if FREE_MAP then
+if KCFG.FREE_MAP then (function() -- fungsi terpisah: jatah register lokal sendiri
 	local fx, fz = 0, 0
 	local baseY = 0
-	local fh = FREE_START_H
+	local fh = KCFG.FREE_START_H
 	local isOpen = false
 	local boundsDone = false
 	local saved: { camType: Enum.CameraType, cf: CFrame, focus: CFrame, fov: number, subject: Instance?, anchored: boolean, fog: number, atmo: number? }? = nil
@@ -4712,9 +4713,9 @@ if FREE_MAP then
 	end
 
 	local function clampCenter()
-		if not workspace.StreamingEnabled and WORLD_MAX.X > WORLD_MIN.X then
-			fx = math.clamp(fx, WORLD_MIN.X, WORLD_MAX.X)
-			fz = math.clamp(fz, WORLD_MIN.Y, WORLD_MAX.Y)
+		if not workspace.StreamingEnabled and KCFG.WORLD_MAX.X > KCFG.WORLD_MIN.X then
+			fx = math.clamp(fx, KCFG.WORLD_MIN.X, KCFG.WORLD_MAX.X)
+			fz = math.clamp(fz, KCFG.WORLD_MIN.Y, KCFG.WORLD_MAX.Y)
 		end
 	end
 
@@ -4757,8 +4758,8 @@ if FREE_MAP then
 				local e = 0.5 * (1 - (1 - a) ^ 4) + 0.5 * (a * a * (3 - 2 * a))
 				if not lateDone and a >= 0.62 and onLate then lateDone = true; onLate() end -- buttons / avatars start before the camera lands
 				local h = skyH * (fh / skyH) ^ e
-				camera.CFrame = topCFAt(h, FREE_SPIN * (1 - e))
-				blur.Size = FREE_BLUR * (1 - a) ^ 2
+				camera.CFrame = topCFAt(h, KCFG.FREE_SPIN * (1 - e))
+				blur.Size = KCFG.FREE_BLUR * (1 - a) ^ 2
 			end
 		end)
 		blur:Destroy()
@@ -4778,9 +4779,9 @@ if FREE_MAP then
 				local a = math.min(t / duration, 1)
 				local e = 0.5 * (a * a * (3 - 2 * a)) + 0.5 * (a * a * a)
 				local h = fh * (riseH / fh) ^ e
-				camera.CFrame = topCFAt(h, FREE_SPIN * 0.7 * e)
-				blur.Size = FREE_BLUR * e ^ 1.5
-				if not espDone and t >= FREE_ESP_TIME then espDone = true; if onEspDone then onEspDone() end end
+				camera.CFrame = topCFAt(h, KCFG.FREE_SPIN * 0.7 * e)
+				blur.Size = KCFG.FREE_BLUR * e ^ 1.5
+				if not espDone and t >= KCFG.FREE_ESP_TIME then espDone = true; if onEspDone then onEspDone() end end
 				if not fadeStarted and t >= duration - fadeT then
 					fadeStarted = true
 					fadeTo(0, fadeT, false)
@@ -4815,7 +4816,7 @@ if FREE_MAP then
 					x += v * h
 				end
 				if skyH then -- coming down from the sky: height changes exponentially (even apparent zoom) and the spin unwinds
-					camera.CFrame = topCFAt(skyH * (fh / skyH) ^ x, FREE_SPIN * (1 - x))
+					camera.CFrame = topCFAt(skyH * (fh / skyH) ^ x, KCFG.FREE_SPIN * (1 - x))
 				elseif orbitC then -- coming back down to the avatar: distance to the avatar shrinks exponentially (even apparent zoom)
 					local v0, v1 = fromCF.Position - orbitC, toCF.Position - orbitC
 					local d0, d1 = math.max(v0.Magnitude, 1), math.max(v1.Magnitude, 0.5)
@@ -4826,7 +4827,7 @@ if FREE_MAP then
 				else
 					camera.CFrame = fromCF:Lerp(toCF, x)
 				end
-				blur.Size = math.clamp(math.abs(v) * FREE_BLUR * 0.28, 0, FREE_BLUR)
+				blur.Size = math.clamp(math.abs(v) * KCFG.FREE_BLUR * 0.28, 0, KCFG.FREE_BLUR)
 				if onProgress then onProgress(x) end
 				if t > 0.2 and ((fast and math.abs(1 - x) < 0.03) or (math.abs(1 - x) < 0.0015 and math.abs(v) < 0.01)) then break end -- fast (teleport): hand over to the next animation while still moving, no slow tail
 			end
@@ -4843,9 +4844,9 @@ if FREE_MAP then
 	end
 
 	local function setHeight(newH: number, anchor: Vector2?)
-		if mapTransitioning then return end
+		if KCFG.mapTransitioning then return end
 		_C.glide = nil -- scroll / pinch mengambil alih langsung
-		newH = math.clamp(newH, FREE_MIN_H, FREE_MAX_H)
+		newH = math.clamp(newH, KCFG.FREE_MIN_H, KCFG.FREE_MAX_H)
 		if anchor then
 			local wx, wz = worldUnder(anchor.X, anchor.Y)
 			fh = newH
@@ -4861,8 +4862,8 @@ if FREE_MAP then
 
 	-- tombol + / - / Me: meluncur halus (bukan loncat). Klik berulang menumpuk ke target yang sama.
 	local function clampXZ(px: number, pz: number): (number, number)
-		if not workspace.StreamingEnabled and WORLD_MAX.X > WORLD_MIN.X then
-			return math.clamp(px, WORLD_MIN.X, WORLD_MAX.X), math.clamp(pz, WORLD_MIN.Y, WORLD_MAX.Y)
+		if not workspace.StreamingEnabled and KCFG.WORLD_MAX.X > KCFG.WORLD_MIN.X then
+			return math.clamp(px, KCFG.WORLD_MIN.X, KCFG.WORLD_MAX.X), math.clamp(pz, KCFG.WORLD_MIN.Y, KCFG.WORLD_MAX.Y)
 		end
 		return px, pz
 	end
@@ -4884,14 +4885,14 @@ if FREE_MAP then
 	end
 
 	freeZoomBy = function(factor: number)
-		if mapTransitioning then return end
+		if KCFG.mapTransitioning then return end
 		local g = _C.glide
-		local h1 = math.clamp((if g then g.h1 else fh) * factor, FREE_MIN_H, FREE_MAX_H)
+		local h1 = math.clamp((if g then g.h1 else fh) * factor, KCFG.FREE_MIN_H, KCFG.FREE_MAX_H)
 		startGlide(h1, if g then g.x1 else fx, if g then g.z1 else fz, 0.38)
 	end
 	freeCenterOnMe = function()
 		local root = getRoot()
-		if root and not mapTransitioning then
+		if root and not KCFG.mapTransitioning then
 			local g = _C.glide
 			startGlide(if g then g.h1 else fh, root.Position.X, root.Position.Z, 0.5)
 		end
@@ -4928,7 +4929,7 @@ if FREE_MAP then
 			end
 		end
 		if hit then
-			if FREE_DEBUG then
+			if KCFG.FREE_DEBUG then
 				local i = hit.Instance
 				print(string.format("[MapTeleport] klik: %s (%s) | bahan %s | induk: %s | tersembunyi sbg pohon: %s",
 					i:GetFullName(), i.ClassName, hit.Material.Name,
@@ -4948,7 +4949,7 @@ if FREE_MAP then
 	local pinching = false
 
 	overlay.InputBegan:Connect(function(input: InputObject)
-		if busy or not isOpen or mapTransitioning or pinching or not isPointer(input) then return end
+		if KCFG.busy or not isOpen or KCFG.mapTransitioning or pinching or not isPointer(input) then return end
 		_C.glide = nil -- menggeser peta dengan tangan membatalkan luncuran tombol
 		dragging2, dragMoved2 = true, false
 		dragStart = Vector2.new(input.Position.X, input.Position.Y)
@@ -4956,7 +4957,7 @@ if FREE_MAP then
 	end)
 
 	_C.track(UserInputService.InputChanged:Connect(function(input: InputObject)
-		if not dragging2 or not isOpen or mapTransitioning then return end
+		if not dragging2 or not isOpen or KCFG.mapTransitioning then return end
 		local t = input.UserInputType
 		if t ~= Enum.UserInputType.MouseMovement and t ~= Enum.UserInputType.Touch then return end
 		local delta = Vector2.new(input.Position.X, input.Position.Y) - dragStart
@@ -4972,7 +4973,7 @@ if FREE_MAP then
 	_C.track(UserInputService.InputEnded:Connect(function(input: InputObject)
 		if not dragging2 or not isPointer(input) then return end
 		dragging2 = false
-		if not dragMoved2 and not busy and isOpen then
+		if not dragMoved2 and not KCFG.busy and isOpen then
 			local sp = Vector2.new(input.Position.X, input.Position.Y)
 			local now = os.clock()
 			local dbl = _C.lastClickT ~= nil and now - _C.lastClickT < 0.4 and (sp - _C.lastClickP).Magnitude < 40
@@ -4989,13 +4990,13 @@ if FREE_MAP then
 	end))
 
 	overlay.InputChanged:Connect(function(input: InputObject)
-		if not isOpen or mapTransitioning or input.UserInputType ~= Enum.UserInputType.MouseWheel then return end
+		if not isOpen or KCFG.mapTransitioning or input.UserInputType ~= Enum.UserInputType.MouseWheel then return end
 		setHeight(fh * (if input.Position.Z > 0 then 0.8 else 1.25))
 	end)
 
 	local pinchStartH = fh
 	_C.track(UserInputService.TouchPinch:Connect(function(_positions, scale: number, _velocity, state: Enum.UserInputState)
-		if not isOpen or mapTransitioning then return end
+		if not isOpen or KCFG.mapTransitioning then return end
 		if state == Enum.UserInputState.Begin then
 			pinching, dragging2 = true, false
 			pinchStartH = fh
@@ -5075,7 +5076,7 @@ if FREE_MAP then
 	local function repeatedTall(d: BasePart): boolean
 		local key = meshKeyOf[d]
 		if not key then return false end
-		return (meshCount[key] or 0) >= FREE_TREE_REPEAT and d.Size.Y >= FREE_TREE_MIN_HEIGHT
+		return (meshCount[key] or 0) >= KCFG.FREE_TREE_REPEAT and d.Size.Y >= KCFG.FREE_TREE_MIN_HEIGHT
 			and not isRoad(d, d.Material) and floorKind(d) == nil
 	end
 
@@ -5089,7 +5090,7 @@ if FREE_MAP then
 		if c ~= nil then return c end
 		c = false
 		local okSize, ext = pcall(function() return model:GetExtentsSize() end)
-		if okSize and math.max(ext.X, ext.Y, ext.Z) <= math.max(TREE_MODEL_MAX_SIZE, 150) then
+		if okSize and math.max(ext.X, ext.Y, ext.Z) <= math.max(KCFG.TREE_MODEL_MAX_SIZE, 150) then
 			local count = 0
 			for _, d in ipairs(model:GetDescendants()) do
 				if d:IsA("BasePart") then
@@ -5109,10 +5110,10 @@ if FREE_MAP then
 		local node: Instance? = inst.Parent
 		for _ = 1, 6 do
 			if not node or node == workspace then break end
-			if nameIsNature(node, TREE_WORDS) then return true end
+			if nameIsNature(node, KCFG.TREE_WORDS) then return true end
 			node = node.Parent
 		end
-		if SKIP_TREE_MODELS then
+		if KCFG.SKIP_TREE_MODELS then
 			node = inst.Parent
 			for _ = 1, 4 do
 				if not node or node == workspace then break end
@@ -5120,7 +5121,7 @@ if FREE_MAP then
 				node = node.Parent
 			end
 		end
-		return FREE_HIDE_ROCKS_WOOD and isNature(inst, inst.Material)
+		return KCFG.FREE_HIDE_ROCKS_WOOD and isNature(inst, inst.Material)
 	end
 
 	local function classifyPart(d: Instance)
@@ -5144,7 +5145,7 @@ if FREE_MAP then
 		local list = workspace:GetDescendants()
 		local sliceT = os.clock()
 		local function tick(i: number)
-			if i % 200 == 0 and (os.clock() - sliceT) * 1000 > BUILD_BUDGET_MS then
+			if i % 200 == 0 and (os.clock() - sliceT) * 1000 > KCFG.BUILD_BUDGET_MS then
 				task.wait()
 				sliceT = os.clock()
 			end
@@ -5152,11 +5153,11 @@ if FREE_MAP then
 		for i, d in ipairs(list) do countPart(d) tick(i) end
 		for i, d in ipairs(list) do classifyPart(d) tick(i) end
 
-		if FREE_DEBUG then
+		if KCFG.FREE_DEBUG then
 			local hidden, names = 0, {}
 			for _ in pairs(treeSet) do hidden += 1 end
 			for _, d in ipairs(list) do
-				if d:IsA("BasePart") and not d:IsA("Terrain") and not treeSet[d] and d.Size.Y >= FREE_TREE_MIN_HEIGHT * 1.5
+				if d:IsA("BasePart") and not d:IsA("Terrain") and not treeSet[d] and d.Size.Y >= KCFG.FREE_TREE_MIN_HEIGHT * 1.5
 					and d.Transparency < 0.95 and not isCharacterPart(d) then
 					local pn = if d.Parent then d.Parent.Name else "?"
 					local k = string.format("%s | induk: %s | %s", d.ClassName .. " " .. d.Name, pn, d.Material.Name)
@@ -5232,7 +5233,7 @@ if FREE_MAP then
 					end
 				end
 				n += 1
-				if not fast and n % 200 == 0 and (os.clock() - sliceT) * 1000 > BUILD_BUDGET_MS then
+				if not fast and n % 200 == 0 and (os.clock() - sliceT) * 1000 > KCFG.BUILD_BUDGET_MS then
 					task.wait()
 					sliceT = os.clock()
 				end
@@ -5247,7 +5248,7 @@ if FREE_MAP then
 				decalOrig[c] = nil
 				if c.Parent then c.Transparency = t end
 			end
-			if FREE_DEBUG then print("[MapTeleport] pohon dipulihkan: " .. cnt .. " part") end
+			if KCFG.FREE_DEBUG then print("[MapTeleport] pohon dipulihkan: " .. cnt .. " part") end
 		end
 
 		local terrain = workspace:FindFirstChildOfClass("Terrain")
@@ -5271,7 +5272,7 @@ if FREE_MAP then
 				n += 1
 			end
 		end
-		if FREE_DEBUG then print("[MapTeleport] pemulihan akhir pohon: " .. n .. " part direset") end
+		if KCFG.FREE_DEBUG then print("[MapTeleport] pemulihan akhir pohon: " .. n .. " part direset") end
 	end
 
 	local function restoreCamera(sv)
@@ -5289,7 +5290,7 @@ if FREE_MAP then
 	end
 
 	freeMapSet = function(open: boolean, instant: boolean?)
-		if open == isOpen or mapTransitioning then return end
+		if open == isOpen or KCFG.mapTransitioning then return end
 		isOpen = open
 		_C.glide = nil
 		if open then
@@ -5300,7 +5301,7 @@ if FREE_MAP then
 				subject = camera.CameraSubject, anchored = root ~= nil and root.Anchored or false,
 				fog = Lighting.FogEnd, atmo = atmo and atmo.Density or nil,
 			}
-			if AUTO_BOUNDS and not boundsDone and not workspace.StreamingEnabled then
+			if KCFG.AUTO_BOUNDS and not boundsDone and not workspace.StreamingEnabled then
 				boundsDone = true
 				pcall(computeBounds)
 			end
@@ -5308,26 +5309,26 @@ if FREE_MAP then
 				fx, fz, baseY = root.Position.X, root.Position.Z, root.Position.Y
 				root.Anchored = true
 			end
-			fh = math.clamp(FREE_START_H, FREE_MIN_H, FREE_MAX_H)
+			fh = math.clamp(KCFG.FREE_START_H, KCFG.FREE_MIN_H, KCFG.FREE_MAX_H)
 			clearSelection()
 
-			espProgress, espTarget = 0, 0
+			KCFG.espProgress, KCFG.espTarget = 0, 0
 			_C.env.KabutMapSky = false
-			mapTransitioning = true
+			KCFG.mapTransitioning = true
 			-- only a short dip (not a full black cut) hides the trees popping away; the camera then flies up in one motion
 			if not instant then fadeTo(0, 0.15, true) end
 			-- the map comes down from the sky: the camera is put up there while the screen is black, then it descends
-			local skyH = math.max(FREE_SKY_H, fh * 1.5)
-			local skyCF = topCFAt(skyH, FREE_SPIN)
+			local skyH = math.max(KCFG.FREE_SKY_H, fh * 1.5)
+			local skyCF = topCFAt(skyH, KCFG.FREE_SPIN)
 			camera.CameraType = Enum.CameraType.Scriptable
 			camera.CFrame = if instant then topCFAt(fh, 0) else skyCF
 			camera.Focus = CFrame.new(fx, baseY, fz)
-			if FREE_HIDE_TREES then
+			if KCFG.FREE_HIDE_TREES then
 				scanTrees()
 				setTreesHidden(true)
 				startTreeRetry()
 			end
-			if FREE_CLEAR_FOG then
+			if KCFG.FREE_CLEAR_FOG then
 				Lighting.FogEnd = 1e6
 				if atmo then atmo.Density = 0 end
 			end
@@ -5341,12 +5342,12 @@ if FREE_MAP then
 						lateDone = true
 						overlay.Visible = true
 						setUiVisible(true)
-						espTarget = 1
+						KCFG.espTarget = 1
 					end
 				end, nil, skyH)
 			end
 			applyCamera()
-			mapTransitioning = false
+			KCFG.mapTransitioning = false
 			if not isOpen then return end
 			setUiVisible(true)
 			overlay.Visible = true
@@ -5356,7 +5357,7 @@ if FREE_MAP then
 				applyCamera()
 				updateMarker()
 			end))
-			espTarget = 1
+			KCFG.espTarget = 1
 		else
 			dragging2, pinching = false, false
 			local sv = saved
@@ -5370,12 +5371,12 @@ if FREE_MAP then
 			if instant then
 				if renderConn then renderConn:Disconnect() renderConn = nil end
 				overlay.Visible = false
-				espProgress, espTarget = 0, 0
+				KCFG.espProgress, KCFG.espTarget = 0, 0
 				setTreesHidden(false, true)
 				restoreCamera(sv)
 			else
-				mapTransitioning = true
-				espTarget = 0
+				KCFG.mapTransitioning = true
+				KCFG.espTarget = 0
 				if _C.closeCut then
 					-- teleport chosen on the map: quick fade out, straight back to the original (avatar) camera, fade in,
 					-- and the teleport animation starts right away (the caller does not wait for the fade-in)
@@ -5386,16 +5387,16 @@ if FREE_MAP then
 					task.wait(0.07)
 					if renderConn then renderConn:Disconnect() renderConn = nil end
 					overlay.Visible = false
-					espProgress, espTarget = 0, 0
+					KCFG.espProgress, KCFG.espTarget = 0, 0
 					setTreesHidden(false)
 					restoreCamera(sv)
 					fadeTo(1, 0.3, false)
-					mapTransitioning = false
+					KCFG.mapTransitioning = false
 					return
 				end
 				if renderConn then renderConn:Disconnect() renderConn = nil end -- the rise below drives the camera itself
 				local treesBack = false
-				task.delay(FREE_ESP_TIME, function() overlay.Visible = false end)
+				task.delay(KCFG.FREE_ESP_TIME, function() overlay.Visible = false end)
 				flight(topCFAt(fh, 0), sv.cf, function(x)
 					if not treesBack and x >= 0.6 then
 						treesBack = true
@@ -5407,20 +5408,20 @@ if FREE_MAP then
 				overlay.Visible = false
 				if not treesBack then setTreesHidden(false) end
 				restoreCamera(sv)
-				mapTransitioning = false
+				KCFG.mapTransitioning = false
 			end
 		end
 	end
-end
+end)() end
 
 ----------------------------------------------------------------
 -- Titik pemain di peta
 ----------------------------------------------------------------
-local tracked = {}
+KCFG.tracked = {}
 
 -- Penanda pemain di peta = foto profil Roblox akun mereka (headshot) dengan cincin warna (hijau = teman, oranye = lainnya).
 -- Ketuk penanda -> muncul menu kecil di atasnya: TP, BRING, VIEW, COPY. Ketuk peta kosong = menu tertutup.
-local avatarSel: { [Player]: (boolean) -> () } = {}
+KCFG.avatarSel = {}
 local function decorateAvatar(dot: Frame, other: Player, color: Color3): ImageLabel
 	local info = dotInfo[dot]
 	dot.BackgroundColor3 = Color3.fromRGB(24, 26, 32)
@@ -5462,8 +5463,8 @@ local function decorateAvatar(dot: Frame, other: Player, color: Color3): ImageLa
 	b.MouseLeave:Connect(function() over, down = false, false; refresh() end)
 	b.MouseButton1Down:Connect(function() down = true; refresh() end)
 	b.MouseButton1Up:Connect(function() down = false; refresh() end)
-	avatarSel[other] = function(on: boolean) selected = on; refresh() end
-	b.Destroying:Connect(function() avatarSel[other] = nil end)
+	KCFG.avatarSel[other] = function(on: boolean) selected = on; refresh() end
+	b.Destroying:Connect(function() KCFG.avatarSel[other] = nil end)
 	b.Activated:Connect(function()
 		down = false
 		-- small pop when tapped (touch has no hover, so this is the feedback there)
@@ -5560,7 +5561,7 @@ end
 function _C.closePlayerMenu(instant: boolean?)
 	local prev = playerMenu.target
 	playerMenu.target = nil
-	if prev and avatarSel[prev] then avatarSel[prev](false) end
+	if prev and KCFG.avatarSel[prev] then KCFG.avatarSel[prev](false) end
 	local f = playerMenu.frame
 	if not f then return end
 	playerMenu.tok = (playerMenu.tok or 0) + 1
@@ -5575,10 +5576,10 @@ function _C.openPlayerMenu(other: Player)
 	ensureMenu()
 	if playerMenu.target == other then _C.closePlayerMenu() return end
 	local prev = playerMenu.target
-	if prev and avatarSel[prev] then avatarSel[prev](false) end
+	if prev and KCFG.avatarSel[prev] then KCFG.avatarSel[prev](false) end
 	playerMenu.tok = (playerMenu.tok or 0) + 1 -- cancels a pending close
 	playerMenu.target = other
-	if avatarSel[other] then avatarSel[other](true) end
+	if KCFG.avatarSel[other] then KCFG.avatarSel[other](true) end
 	playerMenu.nameL.Text = other.DisplayName
 	playerMenu.subL.Text = "@" .. other.Name
 	playerMenu.frame.Visible = true
@@ -5588,7 +5589,7 @@ end
 function _C.stepPlayerMenu()
 	local other, f = playerMenu.target, playerMenu.frame
 	if not (other and f) then return end
-	local data = tracked[other]
+	local data = KCFG.tracked[other]
 	local root = other.Character and other.Character:FindFirstChild("HumanoidRootPart")
 	if not (data and root and overlay.Visible) then _C.closePlayerMenu(true) return end
 	local v, onScreen = camera:WorldToViewportPoint(root.Position)
@@ -5605,29 +5606,29 @@ function _C.stepPlayerMenu()
 end
 
 local function addPlayer(other: Player)
-	if other == player or not ESP_ON then return end
+	if other == player or not KCFG.ESP_ON then return end
 	task.spawn(function()
 		local ok, isFriend = pcall(function()
 			return player:IsFriendsWith(other.UserId)
 		end)
 		isFriend = ok and isFriend
-		if (ESP_FRIENDS_ONLY and not isFriend) or other.Parent ~= Players or tracked[other] then return end
-		local color = if isFriend then ESP_FRIEND_COLOR else ESP_OTHER_COLOR
+		if (KCFG.ESP_FRIENDS_ONLY and not isFriend) or other.Parent ~= Players or KCFG.tracked[other] then return end
+		local color = if isFriend then KCFG.ESP_FRIEND_COLOR else KCFG.ESP_OTHER_COLOR
 
 		local miniPoint = makeDot(miniImage, if isFriend then 9 else 7, color, 4)
 
-		local fullPoint = makeDot(if FREE_MAP then dotLayer else mapCanvas, if FREE_MAP then (if isFriend then 42 else 38) elseif isFriend then 14 else 10, color, 5)
-		local img = if FREE_MAP then decorateAvatar(fullPoint, other, color) else nil
-		miniPoint.Visible = ESP_MINIMAP
-		fullPoint.Visible = ESP_FULLMAP
-		tracked[other] = { mini = miniPoint, full = fullPoint, img = img, order = 1, born = os.clock() }
+		local fullPoint = makeDot(if KCFG.FREE_MAP then dotLayer else mapCanvas, if KCFG.FREE_MAP then (if isFriend then 42 else 38) elseif isFriend then 14 else 10, color, 5)
+		local img = if KCFG.FREE_MAP then decorateAvatar(fullPoint, other, color) else nil
+		miniPoint.Visible = KCFG.ESP_MINIMAP
+		fullPoint.Visible = KCFG.ESP_FULLMAP
+		KCFG.tracked[other] = { mini = miniPoint, full = fullPoint, img = img, order = 1, born = os.clock() }
 	end)
 end
 
 local function removePlayer(other: Player)
-	local data = tracked[other]
+	local data = KCFG.tracked[other]
 	if not data then return end
-	tracked[other] = nil
+	KCFG.tracked[other] = nil
 	data.mini:Destroy()
 	data.full:Destroy()
 end
@@ -5638,24 +5639,24 @@ for _, other in ipairs(Players:GetPlayers()) do
 	addPlayer(other)
 end
 
-local trackedCount = 0
+KCFG.trackedCount = 0
 _C.track(RunService.RenderStepped:Connect(function(dt: number)
-	if FREE_MAP then
-		local step = dt / math.max(FREE_ESP_TIME, 0.01)
-		espProgress = if espProgress < espTarget then math.min(espProgress + step, espTarget) else math.max(espProgress - step, espTarget)
+	if KCFG.FREE_MAP then
+		local step = dt / math.max(KCFG.FREE_ESP_TIME, 0.01)
+		KCFG.espProgress = if KCFG.espProgress < KCFG.espTarget then math.min(KCFG.espProgress + step, KCFG.espTarget) else math.max(KCFG.espProgress - step, KCFG.espTarget)
 	end
-	trackedCount = 0
-	for other, data in pairs(tracked) do
-		trackedCount += 1
-		data.order = trackedCount
+	KCFG.trackedCount = 0
+	for other, data in pairs(KCFG.tracked) do
+		KCFG.trackedCount += 1
+		data.order = KCFG.trackedCount
 		local char = other.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart")
-		data.mini.Visible = ESP_MINIMAP and root ~= nil
-		data.full.Visible = ESP_FULLMAP and root ~= nil
+		data.mini.Visible = KCFG.ESP_MINIMAP and root ~= nil
+		data.full.Visible = KCFG.ESP_FULLMAP and root ~= nil
 		if root then
-			if FREE_MAP then
+			if KCFG.FREE_MAP then
 				local v, onScreen = camera:WorldToViewportPoint(root.Position)
-				data.full.Visible = ESP_FULLMAP and onScreen and overlay.Visible
+				data.full.Visible = KCFG.ESP_FULLMAP and onScreen and overlay.Visible
 				data.full.Position = UDim2.fromOffset(v.X, v.Y)
 				setDot(data.full, math.min(espX(data.order), (os.clock() - data.born) / 0.3))
 				if data.img then data.img.ImageTransparency = data.full.BackgroundTransparency end
@@ -5678,8 +5679,8 @@ do
 	closeButton.Visible = false -- pindah tab / tutup launcher = map tertutup
 	-- transisi pendek untuk BRING
 	_C.env.KabutMapPulse = function(action: () -> ())
-		if busy or mapTransitioning then return end
-		busy = true
+		if KCFG.busy or KCFG.mapTransitioning then return end
+		KCFG.busy = true
 		if _C.env.KabutBeforeTP then _C.env.KabutBeforeTP() end
 		task.wait(_C.GZ.LAUNCH_WAIT)
 		_C.launcherQuiet(_C.GZ.LAUNCH_CLOSE_MAX)
@@ -5687,12 +5688,12 @@ do
 		pcall(action)
 		TweenService:Create(flash, TweenInfo.new(0.8), { BackgroundTransparency = 1 }):Play()
 		task.wait(0.8)
-		busy = false
+		KCFG.busy = false
 	end
 	_C.env.KabutMapTP = function(other: Player)
 		local c = other.Character
 		local root = c and c:FindFirstChild("HumanoidRootPart")
-		if busy or mapTransitioning or not root then return false end
+		if KCFG.busy or KCFG.mapTransitioning or not root then return false end
 		_C.target = other
 		task.spawn(function()
 			teleportTo(root.Position.X, root.Position.Z, root.Position.Y)
@@ -5701,11 +5702,11 @@ do
 		return true
 	end
 	-- true = keadaan map sudah sesuai permintaan
-	_C.env.KabutMapBusy = function() return busy or mapTransitioning end
+	_C.env.KabutMapBusy = function() return KCFG.busy or KCFG.mapTransitioning end
 	-- fly = true (closing only): the camera flies from the map back toward the avatar instead of cutting to it in one frame
 	-- (the launcher fades to black during that flight and goes straight into the cinematic, so the normal camera is never shown)
 	_C.env.KabutMapSet = function(open: boolean, fly: boolean?)
-		if busy or mapTransitioning then return false end
+		if KCFG.busy or KCFG.mapTransitioning then return false end
 		if open == (not miniFrame.Visible) then return true end
 		if fly and not open then
 			task.spawn(function()
@@ -6034,7 +6035,7 @@ _C.env.KabutMapCleanup = function()
 	gui.Enabled = false
 	task.spawn(function()
 		-- tunggu teleport / transisi selesai supaya kamera dan karakter tidak nyangkut
-		while busy or mapTransitioning do task.wait(0.1) end
+		while KCFG.busy or KCFG.mapTransitioning do task.wait(0.1) end
 		if overlay.Visible then setMapOpen(false, true) end
 		restoreTreesFn()
 		for _, c in ipairs(_C.conns) do c:Disconnect() end
