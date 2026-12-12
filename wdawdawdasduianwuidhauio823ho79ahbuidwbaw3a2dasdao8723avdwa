@@ -1,4 +1,3 @@
--- (v23) Special tab icon is now a star.
 -- (v21c) the pill (W letter) is kept hidden for the whole teleport and pops in only a moment after everything is finished.
 -- (v21) Teleport hide: the launcher UI (header, cards, zoom buttons, back button, dock) now simply SLIDES OFF THE SCREEN
 --       (header up, everything else down) instead of being sucked into W / the back button, and it starts at once so nothing
@@ -1611,11 +1610,7 @@ function _K.buildIcon(kind, parent)
             TextColor3 = COL.MUTED,
         }, ic)
     elseif kind == "Players" then
-        -- (v23) Special tab icon: a star (was a person silhouette)
-        texts[#texts + 1] = new("TextLabel", {
-            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "\u{2605}", Font = Enum.Font.GothamBold, TextSize = 28,
-            TextColor3 = COL.MUTED,
-        }, ic)
+        box(9, 3, 10, 10, 5); box(5, 15, 18, 9, 4)
     elseif kind == "Server" then -- Information icon: ring with an "i"
         local ring = new("Frame", {
             Position = UDim2.fromOffset(3, 3), Size = UDim2.fromOffset(22, 22), BackgroundTransparency = 1, BorderSizePixel = 0,
