@@ -35,7 +35,7 @@ local FONT = Enum.Font.GothamMedium;
 local FONT_B = Enum.Font.GothamBold;
 local FONT_H = Enum.Font.GothamBlack;
 _K.MONTHS = {"January","February","March","April","May","June","July","August","September","October","November","December"};
-local SETTINGS = {toggleKey="Insert",animations=true,rememberKey=true,favorites={},cmdFav={},cmdRecent={},accent="#7DD3C8",bgStyle="Default",cardGlass="Normal",uiScale=1,dimLevel="Medium",showClock=true,notif=true,dock="Bottom",slideAxis="Horizontal",afkOn=false,fixcamHotkey=true,afkSeconds=10};
+local SETTINGS = {toggleKey="Insert",animations=true,rememberKey=true,favorites={},cmdFav={},cmdRecent={},accent="#7DD3C8",bgStyle="Default",cardGlass="Normal",uiScale=1,dimLevel="Medium",showClock=true,notif=true,dock="Bottom",slideAxis="Horizontal",afkOn=false,fixcamHotkey=true,autoFixShiftLock=true,afkSeconds=10};
 _K.loadSettings = function()
 	if not (isfile and readfile and isfile(_K.SETTINGS_FILE)) then
 		return;
@@ -8472,24 +8472,27 @@ do
 	closeAll.MouseButton1Click:Connect(function()
 		gui:Destroy();
 	end);
-	mkToggle(fixc, 48, "Hotkey  Ctrl + Shift + C", function()
+	mkToggle(fixc, 44, "Hotkey  Ctrl + Shift + C", function()
 		return SETTINGS.fixcamHotkey ~= false;
 	end, function(v)
 		SETTINGS.fixcamHotkey = v;
 	end);
-	local fixNow = btn(fixc, "Fix bugs now", 18, 86, 332, 30, {size=11,color=COL.ACCENT});
+	mkToggle(fixc, 78, "Auto fix Shift Lock bug", function()
+		return SETTINGS.autoFixShiftLock ~= false;
+	end, function(v)
+		SETTINGS.autoFixShiftLock = v;
+	end);
+	local fixNow = btn(fixc, "Fix bugs now", 18, 112, 332, 28, {size=11,color=COL.ACCENT});
 	fixNow.MouseButton1Click:Connect(function()
 		if _K.fixCam then
 			_K.fixCam();
 		end
 		say("Bugs fixed: camera, cursor, game UI and effects restored.", COL.GOOD);
 	end);
-	txt(fixc, "Fixes these bugs:", 18, 120, 332, 12, 10, COL.TEXT, FONT_B);
-	txt(fixc, "•  Camera stuck (after a round starts / respawn)", 18, 132, 332, 12, 10, COL.MUTED, FONT);
-	txt(fixc, "•  Cursor frozen after Shift Lock (camera turns alone)", 18, 144, 332, 12, 10, COL.MUTED, FONT);
-	txt(fixc, "•  Game UI still hidden", 18, 156, 332, 12, 10, COL.MUTED, FONT);
-	txt(fixc, "•  Leftover cinematic effects (blur, FOV, fade)", 18, 168, 332, 12, 10, COL.MUTED, FONT);
-	txt(fixc, "•  Avatar not turning  |  Chat command: fixcam", 18, 180, 332, 12, 10, COL.MUTED, FONT);
+	txt(fixc, "Fixes (chat command: fixcam):", 18, 144, 332, 12, 10, COL.TEXT, FONT_B);
+	txt(fixc, "•  Camera stuck / avatar not turning", 18, 156, 332, 12, 10, COL.MUTED, FONT);
+	txt(fixc, "•  Cursor frozen after Shift Lock", 18, 168, 332, 12, 10, COL.MUTED, FONT);
+	txt(fixc, "•  Game UI hidden, leftover cinematic effects", 18, 180, 332, 12, 10, COL.MUTED, FONT);
 	local ACCENTS = {{"Teal","#7DD3C8"},{"Blue","#6EA8FE"},{"Purple","#A78BFA"},{"Pink","#F48FB1"},{"Red","#F25C54"},{"Orange","#FFA75A"},{"Yellow","#F0D060"},{"Green","#86D676"}};
 	local BGS = {{"Default",Color3.fromRGB(12, 15, 16),Color3.fromRGB(28, 36, 38),Color3.fromRGB(13, 17, 18),Color3.fromRGB(32, 42, 44)},{"Black",Color3.fromRGB(4, 4, 5),Color3.fromRGB(20, 20, 22),Color3.fromRGB(6, 6, 7),Color3.fromRGB(26, 26, 28)},{"Midnight Blue",Color3.fromRGB(10, 13, 22),Color3.fromRGB(24, 32, 52),Color3.fromRGB(11, 15, 28),Color3.fromRGB(30, 40, 64)},{"Midnight Purple",Color3.fromRGB(15, 11, 22),Color3.fromRGB(36, 26, 52),Color3.fromRGB(16, 12, 26),Color3.fromRGB(44, 33, 64)},{"Midnight Green",Color3.fromRGB(10, 18, 14),Color3.fromRGB(24, 42, 34),Color3.fromRGB(11, 20, 16),Color3.fromRGB(30, 52, 42)}};
 	local GLASS = {Solid=0,Normal=0.08,Glass=0.3};
@@ -10412,6 +10415,10 @@ do
 		end);
 		RunService:BindToRenderStep(NAME, Enum.RenderPriority.Camera.Value + 2, function()
 			if not alive then
+				return;
+			end
+			if (SETTINGS.autoFixShiftLock == false) then
+				since = nil;
 				return;
 			end
 			local ok, stuck = pcall(isStuck);
