@@ -7411,6 +7411,107 @@ do
 		return dirty;
 	end
 end
+do
+	local busy = false;
+	local function loosen(char, root)
+		local made, motors = {}, {};
+		for _, m in ipairs(char:GetDescendants()) do
+			if (m:IsA("Motor6D") and (m.Name ~= "Neck") and m.Part0 and m.Part1 and (m.Part0 ~= root)) then
+				local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment");
+				a0.CFrame, a0.Parent = m.C0, m.Part0;
+				a1.CFrame, a1.Parent = m.C1, m.Part1;
+				local joint = Instance.new("BallSocketConstraint");
+				joint.Attachment0, joint.Attachment1 = a0, a1;
+				joint.LimitsEnabled, joint.UpperAngle = true, 45;
+				joint.Parent = m.Part0;
+				local box = Instance.new("Part");
+				box.Size, box.CFrame = m.Part1.Size * 0.6, m.Part1.CFrame;
+				box.Transparency, box.Massless = 1, true;
+				local weld = Instance.new("WeldConstraint");
+				weld.Part0, weld.Part1, weld.Parent = box, m.Part1, box;
+				box.Parent = char;
+				m.Enabled = false;
+				motors[#motors + 1] = m;
+				for _, x in ipairs({a0,a1,joint,box}) do
+					made[#made + 1] = x;
+				end
+			end
+		end
+		return function()
+			for _, x in ipairs(made) do
+				x:Destroy();
+			end
+			for _, m in ipairs(motors) do
+				m.Enabled = true;
+			end
+		end;
+	end
+	_K.slip = function()
+		local char = lp.Character;
+		local hum = char and char:FindFirstChildOfClass("Humanoid");
+		local root = char and char:FindFirstChild("HumanoidRootPart");
+		if (busy or not (hum and root) or (hum.Health <= 0) or hum.SeatPart) then
+			return;
+		end
+		busy = true;
+		task.spawn(function()
+			local restore;
+			local animate = char:FindFirstChild("Animate");
+			local ok, err = pcall(function()
+				if animate then
+					animate.Disabled = true;
+				end
+				local animator = hum:FindFirstChildOfClass("Animator");
+				if animator then
+					for _, t in ipairs(animator:GetPlayingAnimationTracks()) do
+						t:Stop(0);
+					end
+				end
+				hum:ChangeState(Enum.HumanoidStateType.Physics);
+				restore = loosen(char, root);
+				root.AssemblyLinearVelocity = root.AssemblyLinearVelocity + (root.CFrame.LookVector * 6);
+				root.AssemblyAngularVelocity = root.CFrame.RightVector * -3;
+				task.wait(_K.slipTime or 2);
+			end);
+			if restore then
+				pcall(restore);
+			end
+			if animate then
+				animate.Disabled = false;
+			end
+			if (hum.Health > 0) then
+				hum:ChangeState(Enum.HumanoidStateType.GettingUp);
+			end
+			if not ok then
+				warn("[KABUT] slip error: " .. tostring(err));
+			end
+			task.wait(1.5);
+			busy = false;
+		end);
+	end;
+	local CAS = game:GetService("ContextActionService");
+	_K.slipOn, _K.slipTime, _K.slipKey = false, 2, Enum.KeyCode.T;
+	_K.slipSet = function(on)
+		_K.slipOn = on;
+		if on then
+			CAS:BindAction("KabutSlip", function(_, state)
+				if (state == Enum.UserInputState.Begin) then
+					_K.slip();
+				end
+				return Enum.ContextActionResult.Pass;
+			end, true, _K.slipKey);
+			CAS:SetTitle("KabutSlip", "Slip");
+		else
+			CAS:UnbindAction("KabutSlip");
+		end
+	end;
+	task.spawn(function()
+		while gui.Parent do
+			task.wait(1);
+		end
+		CAS:UnbindAction("KabutSlip");
+	end);
+end
 xpcall(function()
 	local p = pages.Players;
 	local TextService = game:GetService("TextService");
@@ -7831,7 +7932,9 @@ xpcall(function()
 			dimF = new("Frame", {AnchorPoint=Vector2.new(0.5, 0.5),Position=UDim2.fromScale(0.5, 0.5),Size=UDim2.fromOffset(5000, 5000),BackgroundColor3=Color3.new(0, 0, 0),BackgroundTransparency=1,BorderSizePixel=0,ZIndex=100,Active=false}, c);
 		end
 		local slot = new("Frame", {BackgroundTransparency=1,BorderSizePixel=0,AnchorPoint=Vector2.new(0.5, 0.5)}, c);
-		local wrap = subcard(slot);
+		local mover = new("Frame", {BackgroundTransparency=1,BorderSizePixel=0,AnchorPoint=Vector2.new(0.5, 0.5),Position=UDim2.fromScale(0.5, 0.5),Size=UDim2.fromScale(1, 1)}, slot);
+		p.cards[#p.cards + 1] = {g=mover,sc=new("UIScale", {Scale=1}, mover),bg=Instance.new("Frame"),tw={},pos=mover.Position,rise=28};
+		local wrap = subcard(mover);
 		local pop = new("UIScale", {Scale=1}, wrap);
 		local shade = new("Frame", {Size=UDim2.fromScale(1, 1),BackgroundColor3=Color3.new(0, 0, 0),BackgroundTransparency=1,BorderSizePixel=0,ZIndex=30,Active=false}, wrap);
 		corner(shade, 14);
@@ -7900,6 +8003,42 @@ xpcall(function()
 			cd.b, cd.box = b, box;
 			cd.s = mkL(body, def.sub, COL.MUTED, FONT);
 			cd.s.TextXAlignment = Enum.TextXAlignment.Center;
+		elseif def.toggle then
+			cd.b = btn(body, "OFF", 0, 0, 10, 10, {size=11,bg=COL.ACCENT,trans=0.78,color=COL.ACCENT});
+			cd.box = _K.mkInput(body, "sec", 0, 0, 10, 10);
+			cd.b.ZIndex = 5;
+			cd.box.ZIndex = 5;
+			cd.box.Text = tostring(_K.slipTime);
+			cd.b.Activated:Connect(function()
+				_K.slipSet(not _K.slipOn);
+				cd.b.Text = (_K.slipOn and "ON") or "OFF";
+			end);
+			cd.box.FocusLost:Connect(function()
+				_K.slipTime = math.clamp(tonumber(cd.box.Text) or _K.slipTime, 0.5, 10);
+				cd.box.Text = tostring(_K.slipTime);
+			end);
+			cd.s = mkL(body, def.sub, COL.MUTED, FONT);
+			cd.s.TextXAlignment = Enum.TextXAlignment.Center;
+			cd.key = btn(body, "KEY: " .. _K.slipKey.Name, 0, 0, 10, 10, {size=11,bg=COL.ACCENT,trans=0.78,color=COL.ACCENT});
+			cd.key.ZIndex = 5;
+			local waiting = false;
+			cd.key.Activated:Connect(function()
+				waiting = true;
+				cd.key.Text = "PRESS A KEY...";
+			end);
+			track(UIS.InputBegan:Connect(function(i)
+				if (not waiting or (i.UserInputType ~= Enum.UserInputType.Keyboard)) then
+					return;
+				end
+				waiting = false;
+				if (i.KeyCode ~= Enum.KeyCode.Escape) then
+					_K.slipKey = i.KeyCode;
+					if _K.slipOn then
+						task.defer(_K.slipSet, true);
+					end
+				end
+				cd.key.Text = "KEY: " .. _K.slipKey.Name;
+			end));
 		else
 			cd.act = btn(body, def.action, 0, 0, 10, 10, {size=11,bg=COL.ACCENT,trans=0.78,color=COL.ACCENT});
 			cd.act.ZIndex = 5;
@@ -7914,8 +8053,14 @@ xpcall(function()
 		cards[#cards + 1] = cd;
 		return cd;
 	end
+	for i = #p.cards, 1, -1 do
+		if (p.cards[i] == card) then
+			table.remove(p.cards, i);
+		end
+	end
 	local mapCard = newCard({suit="♠",markColor=COL.ACCENT,title="FULL MAP",desc="Drag to look around, pinch or scroll to zoom, and tap twice on a spot to teleport.",action="OPEN MAP",onClick=openFullMap});
 	local afkCard = newCard({suit="♥",markColor=Color3.new(1, 1, 1),title="AFK CINEMATIC",desc="Starts a cinematic camera when you stay idle. Turn it on and set the idle time below.",sub="seconds without moving",ctrl=true});
+	newCard({suit="♦",markColor=Color3.fromRGB(255, 95, 95),title="SLIP & FALL",desc="Turn it on, then press Slip or your key to fall.",sub="seconds on the floor",toggle=true});
 	local function refresh()
 	end
 	local function layoutCard(cd, u, ts, cw, H)
@@ -7963,6 +8108,12 @@ xpcall(function()
 			cd.s.Position = UDim2.fromOffset(P, y);
 			cd.s.Size = UDim2.fromOffset(inner, ts + 4);
 			cd.s.TextSize = ts - 2;
+			if cd.key then
+				y = y + ts + R(7 * u);
+				cd.key.Position = UDim2.fromOffset(P, y);
+				cd.key.Size = UDim2.fromOffset(inner, ah);
+				cd.key.TextSize = ts - 1;
+			end
 		else
 			cd.act.Position = UDim2.fromOffset(P, y);
 			cd.act.Size = UDim2.fromOffset(inner, ah);
@@ -7981,7 +8132,7 @@ xpcall(function()
 			return;
 		end
 		sig = key;
-		local cwpx = math.clamp(math.min(sw * 0.15, (sh - 218) / 1.4), 140, 210);
+		local cwpx = math.clamp(math.min(sw * 0.15, (sh - 218) / 1.4), math.min(140, sw * 0.29), 210);
 		local pxTs = math.clamp(sh * 0.0155, 11, 14);
 		local ts = math.max(R(pxTs / k), 7);
 		local u = ts / 13;
@@ -7998,7 +8149,7 @@ xpcall(function()
 			end
 			layoutCard(cd, u, ts, cw, H);
 		end
-		c.Size = UDim2.fromOffset((2 * cw) + gap, H);
+		c.Size = UDim2.fromOffset((#cards * cw) + ((#cards - 1) * gap), H);
 	end
 	_K.mapInfoPin = function()
 		if not card then
@@ -8030,8 +8181,10 @@ xpcall(function()
 			end
 			return;
 		end
-		if (card and card.fb) then
-			return;
+		for _, e in ipairs(p.cards) do
+			if e.fb then
+				return;
+			end
 		end
 		hidden = hide;
 		local info = TweenInfo.new(0.25, Enum.EasingStyle.Sine);
