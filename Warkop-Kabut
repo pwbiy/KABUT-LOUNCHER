@@ -10973,7 +10973,7 @@ do
 	end
 	local function parentOf(it)
 		if (it.kind == "card") then
-			return it.page.frame;
+			return it.o.Parent;
 		end
 		if (it.kind == "dock") then
 			return rail;
