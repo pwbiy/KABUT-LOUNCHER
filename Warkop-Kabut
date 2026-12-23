@@ -7512,6 +7512,81 @@ do
 		CAS:UnbindAction("KabutSlip");
 	end);
 end
+do
+	local CAS = game:GetService("ContextActionService");
+	local history, holding, conn, lastRoot = {}, false, nil, nil;
+	_K.rewindOn, _K.rewindTime, _K.rewindKey = false, 5, Enum.KeyCode.R;
+	local joints, jointChar = {}, nil;
+	local function jointsOf(char)
+		if (char ~= jointChar) then
+			joints, jointChar = {}, char;
+			for _, d in ipairs(char:GetDescendants()) do
+				if (d:IsA("Motor6D") or d:IsA("AnimationConstraint")) then
+					joints[#joints + 1] = d;
+				end
+			end
+		end
+		return joints;
+	end
+	local function step()
+		local char = lp.Character;
+		local hum = char and char:FindFirstChildOfClass("Humanoid");
+		local root = char and char:FindFirstChild("HumanoidRootPart");
+		if (root ~= lastRoot) then
+			history, lastRoot = {}, root;
+		end
+		if (not (hum and root) or (hum.Health <= 0) or hum.SeatPart) then
+			history = {};
+			return;
+		end
+		if holding then
+			local f = ((#history > 1) and table.remove(history)) or history[1];
+			if f then
+				root.CFrame = f.cf;
+				root.AssemblyLinearVelocity = Vector3.new();
+				root.AssemblyAngularVelocity = Vector3.new();
+				for joint, transform in pairs(f.pose) do
+					if joint.Parent then
+						joint.Transform = transform;
+					end
+				end
+			end
+		else
+			local now = os.clock();
+			local posed = {};
+			for _, joint in ipairs(jointsOf(char)) do
+				posed[joint] = joint.Transform;
+			end
+			history[#history + 1] = {cf=root.CFrame,t=now,pose=posed};
+			while history[1] and ((now - history[1].t) > _K.rewindTime) do
+				table.remove(history, 1);
+			end
+		end
+	end
+	_K.rewindSet = function(on)
+		_K.rewindOn, holding, history = on, false, {};
+		if conn then
+			conn:Disconnect();
+			conn = nil;
+		end
+		CAS:UnbindAction("KabutRewind");
+		if not on then
+			return;
+		end
+		conn = game:GetService("RunService").Stepped:Connect(step);
+		CAS:BindAction("KabutRewind", function(_, state)
+			holding = (state == Enum.UserInputState.Begin) or (state == Enum.UserInputState.Change);
+			return Enum.ContextActionResult.Pass;
+		end, true, _K.rewindKey);
+		CAS:SetTitle("KabutRewind", "Rewind");
+	end;
+	task.spawn(function()
+		while gui.Parent do
+			task.wait(1);
+		end
+		_K.rewindSet(false);
+	end);
+end
 xpcall(function()
 	local p = pages.Players;
 	local TextService = game:GetService("TextService");
@@ -8008,18 +8083,19 @@ xpcall(function()
 			cd.box = _K.mkInput(body, "sec", 0, 0, 10, 10);
 			cd.b.ZIndex = 5;
 			cd.box.ZIndex = 5;
-			cd.box.Text = tostring(_K.slipTime);
+			local pre = def.toggle;
+			cd.box.Text = tostring(_K[pre .. "Time"]);
 			cd.b.Activated:Connect(function()
-				_K.slipSet(not _K.slipOn);
-				cd.b.Text = (_K.slipOn and "ON") or "OFF";
+				_K[pre .. "Set"](not _K[pre .. "On"]);
+				cd.b.Text = (_K[pre .. "On"] and "ON") or "OFF";
 			end);
 			cd.box.FocusLost:Connect(function()
-				_K.slipTime = math.clamp(tonumber(cd.box.Text) or _K.slipTime, 0.5, 10);
-				cd.box.Text = tostring(_K.slipTime);
+				_K[pre .. "Time"] = math.clamp(tonumber(cd.box.Text) or _K[pre .. "Time"], def.min, def.max);
+				cd.box.Text = tostring(_K[pre .. "Time"]);
 			end);
 			cd.s = mkL(body, def.sub, COL.MUTED, FONT);
 			cd.s.TextXAlignment = Enum.TextXAlignment.Center;
-			cd.key = btn(body, "KEY: " .. _K.slipKey.Name, 0, 0, 10, 10, {size=11,bg=COL.ACCENT,trans=0.78,color=COL.ACCENT});
+			cd.key = btn(body, "KEY: " .. _K[pre .. "Key"].Name, 0, 0, 10, 10, {size=11,bg=COL.ACCENT,trans=0.78,color=COL.ACCENT});
 			cd.key.ZIndex = 5;
 			local waiting = false;
 			cd.key.Activated:Connect(function()
@@ -8032,12 +8108,12 @@ xpcall(function()
 				end
 				waiting = false;
 				if (i.KeyCode ~= Enum.KeyCode.Escape) then
-					_K.slipKey = i.KeyCode;
-					if _K.slipOn then
-						task.defer(_K.slipSet, true);
+					_K[pre .. "Key"] = i.KeyCode;
+					if _K[pre .. "On"] then
+						task.defer(_K[pre .. "Set"], true);
 					end
 				end
-				cd.key.Text = "KEY: " .. _K.slipKey.Name;
+				cd.key.Text = "KEY: " .. _K[pre .. "Key"].Name;
 			end));
 		else
 			cd.act = btn(body, def.action, 0, 0, 10, 10, {size=11,bg=COL.ACCENT,trans=0.78,color=COL.ACCENT});
@@ -8060,7 +8136,8 @@ xpcall(function()
 	end
 	local mapCard = newCard({suit="♠",markColor=COL.ACCENT,title="FULL MAP",desc="Drag to look around, pinch or scroll to zoom, and tap twice on a spot to teleport.",action="OPEN MAP",onClick=openFullMap});
 	local afkCard = newCard({suit="♥",markColor=Color3.new(1, 1, 1),title="AFK CINEMATIC",desc="Starts a cinematic camera when you stay idle. Turn it on and set the idle time below.",sub="seconds without moving",ctrl=true});
-	newCard({suit="♦",markColor=Color3.fromRGB(255, 95, 95),title="SLIP & FALL",desc="Turn it on, then press Slip or your key to fall.",sub="seconds on the floor",toggle=true});
+	newCard({suit="♦",markColor=Color3.fromRGB(255, 95, 95),title="SLIP & FALL",desc="Turn it on, then press Slip or your key to fall.",sub="seconds on the floor",toggle="slip",min=0.5,max=10});
+	newCard({suit="♣",markColor=COL.TEXT,title="TIME REVERSE",desc="Turn it on, then hold Rewind or your key to go back.",sub="seconds recorded",toggle="rewind",min=1,max=15});
 	local function refresh()
 	end
 	local function layoutCard(cd, u, ts, cw, H)
@@ -8132,7 +8209,7 @@ xpcall(function()
 			return;
 		end
 		sig = key;
-		local cwpx = math.clamp(math.min(sw * 0.15, (sh - 218) / 1.4), math.min(140, sw * 0.29), 210);
+		local cwpx = math.clamp(math.min(sw * 0.15, ((sw * 0.9) / math.max(#cards, 1)) - 8, (sh - 218) / 1.4), math.min(140, sw * 0.21), 210);
 		local pxTs = math.clamp(sh * 0.0155, 11, 14);
 		local ts = math.max(R(pxTs / k), 7);
 		local u = ts / 13;
