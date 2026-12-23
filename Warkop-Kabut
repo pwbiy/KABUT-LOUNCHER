@@ -3110,7 +3110,7 @@ _K.gtaMain = function()
 		marker.Visible = false;
 		miniMarker.Visible = false;
 		tpButton.Visible = false;
-		coordLabel.Text = (KCFG.FREE_MAP and "Drag = geser  |  scroll / pinch = zoom  |  klik = pilih lokasi  |  klik 2x = teleport") or "Klik map untuk memilih lokasi  |  scroll = zoom, drag = geser";
+		coordLabel.Text = (KCFG.FREE_MAP and "Drag = pan  |  scroll / pinch = zoom  |  click = select location  |  double-click = teleport") or "Click the map to select a location  |  scroll = zoom, drag = pan";
 	end
 	KCFG.mapTransitioning = false;
 	local freeMapSet = function()
@@ -3189,7 +3189,7 @@ _K.gtaMain = function()
 		local x, z = uvToWorldXZ(uv);
 		local root = getRoot();
 		local dist = (root and (Vector2.new(x, z) - Vector2.new(root.Position.X, root.Position.Z)).Magnitude) or 0;
-		coordLabel.Text = string.format("X %d, Z %d   |   Jarak %d studs", x, z, dist);
+		coordLabel.Text = string.format("X %d, Z %d   |   Distance %d studs", x, z, dist);
 	end
 	KCFG.dragging = false;
 	KCFG.dragMoved = false;
@@ -4536,7 +4536,7 @@ _K.gtaMain = function()
 				end);
 				blur:Destroy();
 				if not ok then
-					warn("[MapTeleport] transisi error:", err);
+					warn("[MapTeleport] transition error:", err);
 				end
 			end
 			local function ascend(riseH, duration, fadeT, onEspDone)
@@ -4574,7 +4574,7 @@ _K.gtaMain = function()
 				task.wait(0.03);
 				blur:Destroy();
 				if not ok then
-					warn("[MapTeleport] transisi error:", err);
+					warn("[MapTeleport] transition error:", err);
 				end
 			end
 			local function flight(fromCF, toCF, onProgress, fast, skyH, orbitC)
@@ -4617,7 +4617,7 @@ _K.gtaMain = function()
 				camera.CFrame = toCF;
 				blur:Destroy();
 				if not ok then
-					warn("[MapTeleport] transisi error:", err);
+					warn("[MapTeleport] transition error:", err);
 				end
 			end
 			local function worldUnder(px, py)
@@ -4690,7 +4690,7 @@ _K.gtaMain = function()
 				tpButton.Visible = false;
 				local root = getRoot();
 				local dist = (root and (Vector2.new(pos.X, pos.Z) - Vector2.new(root.Position.X, root.Position.Z)).Magnitude) or 0;
-				coordLabel.Text = string.format("X %d, Z %d   |   Jarak %d studs   |   klik 2x = teleport", pos.X, pos.Z, dist);
+				coordLabel.Text = string.format("X %d, Z %d   |   Distance %d studs   |   double-click = teleport", pos.X, pos.Z, dist);
 			end
 			local treeSet = setmetatable({}, {__mode="k"});
 			local function pickWorld(screenPos)
@@ -4715,7 +4715,7 @@ _K.gtaMain = function()
 				if hit then
 					if KCFG.FREE_DEBUG then
 						local i = hit.Instance;
-						print(string.format("[MapTeleport] klik: %s (%s) | bahan %s | induk: %s | tersembunyi sbg pohon: %s", i:GetFullName(), i.ClassName, hit.Material.Name, ((i.Parent and {(i.Parent.ClassName .. " " .. i.Parent.Name)}) or {"-"})[1], tostring(treeSet[i] == true)));
+						print(string.format("[MapTeleport] click: %s (%s) | material %s | parent: %s | hidden as tree: %s", i:GetFullName(), i.ClassName, hit.Material.Name, ((i.Parent and {(i.Parent.ClassName .. " " .. i.Parent.Name)}) or {"-"})[1], tostring(treeSet[i] == true)));
 					end
 					setSelected(hit.Position);
 				else
@@ -4972,7 +4972,7 @@ _K.gtaMain = function()
 					for _, d in ipairs(list) do
 						if (d:IsA("BasePart") and not d:IsA("Terrain") and not treeSet[d] and (d.Size.Y >= (KCFG.FREE_TREE_MIN_HEIGHT * 1.5)) and (d.Transparency < 0.95) and not isCharacterPart(d)) then
 							local pn = ((d.Parent and {d.Parent.Name}) or {"?"})[1];
-							local k = string.format("%s | induk: %s | %s", d.ClassName .. " " .. d.Name, pn, d.Material.Name);
+							local k = string.format("%s | parent: %s | %s", d.ClassName .. " " .. d.Name, pn, d.Material.Name);
 							names[k] = (names[k] or 0) + 1;
 						end
 					end
@@ -4983,7 +4983,7 @@ _K.gtaMain = function()
 					table.sort(arr, function(x, y)
 						return x[2] > y[2];
 					end);
-					print(string.format("[MapTeleport] pohon disembunyikan: %d part. Benda tinggi yang TIDAK disembunyikan (terbanyak):", hidden));
+					print(string.format("[MapTeleport] trees hidden: %d parts. Tall objects NOT hidden (most common):", hidden));
 					for i = 1, math.min(12, #arr) do
 						print(string.format("   %4dx  %s", arr[i][2], arr[i][1]));
 					end
@@ -5068,7 +5068,7 @@ _K.gtaMain = function()
 						end
 					end
 					if KCFG.FREE_DEBUG then
-						print("[MapTeleport] pohon dipulihkan: " .. cnt .. " part");
+						print("[MapTeleport] trees restored: " .. cnt .. " parts");
 					end
 				end
 				local terrain = workspace:FindFirstChildOfClass("Terrain");
@@ -5094,7 +5094,7 @@ _K.gtaMain = function()
 					end
 				end
 				if KCFG.FREE_DEBUG then
-					print("[MapTeleport] pemulihan akhir pohon: " .. n .. " part direset");
+					print("[MapTeleport] final tree restore: " .. n .. " parts reset");
 				end
 			end
 			local function restoreCamera(sv)
@@ -8149,6 +8149,25 @@ do
 	local Players = game:GetService("Players");
 	_K.syncmeOn, _K.syncmeTime = false, 30;
 	local conn, followers = nil, {};
+	local friends = {};
+	local function isFriend(pl)
+		local id = pl.UserId;
+		if (friends[id] == nil) then
+			friends[id] = "cek";
+			task.spawn(function()
+				local ok, r = pcall(function()
+					return lp:IsFriendsWith(id);
+				end);
+				if ok then
+					friends[id] = r;
+				else
+					task.wait(5);
+					friends[id] = nil;
+				end
+			end);
+		end
+		return friends[id] == true;
+	end
 	local MOVES = {idle=true,walk=true,run=true,jump=true,fall=true,climb=true,sit=true,swim=true,swimidle=true};
 	local function drop(animator)
 		for _, c in pairs(followers[animator] or {}) do
@@ -8199,7 +8218,7 @@ do
 			local r = c and c:FindFirstChild("HumanoidRootPart");
 			local h = c and c:FindFirstChildOfClass("Humanoid");
 			local a = h and h:FindFirstChildOfClass("Animator");
-			if (r and a and ((r.Position - root.Position).Magnitude <= _K.syncmeTime)) then
+			if (r and a and ((r.Position - root.Position).Magnitude <= _K.syncmeTime) and ((_K.emoteMode ~= "friend") or isFriend(pl))) then
 				near[a] = true;
 				local mine = followers[a] or {};
 				followers[a] = mine;
@@ -8243,6 +8262,7 @@ do
 	_K.syncmeSet = function(on)
 		_K.syncmeOn = on;
 		stop();
+		friends = {};
 		CAS:UnbindAction("KabutSyncMe");
 		if not on then
 			return;
@@ -8271,7 +8291,7 @@ _K.emoteMode = "follow";
 _K.syncSet = function(on)
 	_K.syncOn = on;
 	_K.followSet(on and (_K.emoteMode == "follow"));
-	_K.syncmeSet(on and (_K.emoteMode == "me"));
+	_K.syncmeSet(on and (_K.emoteMode ~= "follow"));
 end;
 xpcall(function()
 	local p = pages.Players;
@@ -8773,16 +8793,16 @@ xpcall(function()
 				cd.b.Text = (_K[pre .. "On"] and "ON") or "OFF";
 			end);
 			if def.nameInput then
-				cd.box = _K.mkInput(body, "nama player", 0, 0, 10, 10);
+				cd.box = _K.mkInput(body, "player name", 0, 0, 10, 10);
 				cd.box.ZIndex = 5;
 				cd.fill = function()
-					local me = _K.emoteMode == "me";
-					cd.box.PlaceholderText = (me and "radius (stud)") or "nama player";
+					local me = _K.emoteMode ~= "follow";
+					cd.box.PlaceholderText = (me and "radius (stud)") or "player name";
 					cd.box.Text = (me and tostring(_K.syncmeTime)) or _K.syncName;
 				end;
 				cd.fill();
 				cd.box.FocusLost:Connect(function()
-					if (_K.emoteMode == "me") then
+					if (_K.emoteMode ~= "follow") then
 						_K.syncmeTime = math.clamp(tonumber(cd.box.Text) or _K.syncmeTime, 5, 200);
 						cd.fill();
 					else
@@ -8821,13 +8841,15 @@ xpcall(function()
 				cd.key.Text = "KEY: " .. _K[pre .. "Key"].Name;
 			end));
 			if def.emote then
+				local NAMES = {follow="FOLLOW",me="SYNC ME",friend="FRIENDS ONLY"};
+				local NEXT = {follow="me",me="friend",friend="follow"};
 				local function label()
-					return ((_K.emoteMode == "me") and "SYNC ME") or "IKUT DIA";
+					return NAMES[_K.emoteMode];
 				end
 				cd.mode = btn(body, label(), 0, 0, 10, 10, {size=11,bg=COL.ACCENT,trans=0.78,color=COL.ACCENT});
 				cd.mode.ZIndex = 5;
 				cd.mode.Activated:Connect(function()
-					_K.emoteMode = ((_K.emoteMode == "me") and "follow") or "me";
+					_K.emoteMode = NEXT[_K.emoteMode];
 					cd.mode.Text = label();
 					cd.fill();
 					if _K.syncOn then
@@ -8875,7 +8897,7 @@ xpcall(function()
 	newCard({suit="♦",markColor=Color3.fromRGB(255, 95, 95),title="SLIP & FALL",desc="Turn it on, then press Slip or your key to fall.",sub="seconds on the floor",toggle="slip",min=0.5,max=10});
 	newCard({suit="♣",markColor=COL.TEXT,title="TIME REVERSE",desc="Turn it on, then hold Rewind or your key to go back.",sub="seconds recorded",toggle="rewind",min=1,max=15});
 	newCard({suit="♠",markColor=COL.ACCENT,title="TIME FREEZE",desc="Turn it on, then press Freeze or your key. Press again to resume.",toggle="freeze",noTime=true,mode=true});
-	newCard({suit="♥",markColor=Color3.new(1, 1, 1),title="SYNC EMOTE",desc="IKUT DIA: you copy that player. SYNC ME: players in the radius copy you, on your screen only.",toggle="sync",noTime=true,nameInput=true,emote=true});
+	newCard({suit="♥",markColor=Color3.new(1, 1, 1),title="SYNC EMOTE",desc="FOLLOW: you copy that player. SYNC ME / FRIENDS ONLY: players / friends in radius copy you (your screen only).",toggle="sync",noTime=true,nameInput=true,emote=true});
 	local function refresh()
 	end
 	local function layoutCard(cd, u, ts, cw, H)
