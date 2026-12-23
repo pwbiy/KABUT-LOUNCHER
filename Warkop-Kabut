@@ -7450,7 +7450,7 @@ do
 		local char = lp.Character;
 		local hum = char and char:FindFirstChildOfClass("Humanoid");
 		local root = char and char:FindFirstChild("HumanoidRootPart");
-		if (busy or not (hum and root) or (hum.Health <= 0) or hum.SeatPart) then
+		if (busy or not (hum and root) or root.Anchored or (hum.Health <= 0) or hum.SeatPart) then
 			return;
 		end
 		busy = true;
@@ -7587,6 +7587,692 @@ do
 		_K.rewindSet(false);
 	end);
 end
+do
+	local CAS = game:GetService("ContextActionService");
+	local frozen = nil;
+	_K.freezeOn, _K.freezeKey = false, Enum.KeyCode.F;
+	_K.freezeMode = "me";
+	local function hold(o, undo, everything)
+		pcall(function()
+			if (o:IsA("ParticleEmitter") or o:IsA("Fire") or o:IsA("Smoke")) then
+				local old = o.TimeScale;
+				o.TimeScale = 0;
+				undo.emitters[o] = true;
+				undo[#undo + 1] = function()
+					o.TimeScale = old;
+				end;
+			elseif o:IsA("Beam") then
+				local old = o.TextureSpeed;
+				o.TextureSpeed = 0;
+				undo[#undo + 1] = function()
+					o.TextureSpeed = old;
+				end;
+			elseif (o:IsA("Trail") and o.Enabled) then
+				o.Enabled = false;
+				undo[#undo + 1] = function()
+					o.Enabled = true;
+				end;
+			elseif (everything and o:IsA("Sound") and o.IsPlaying) then
+				o:Pause();
+				undo[#undo + 1] = function()
+					o:Resume();
+				end;
+			elseif (everything and o:IsA("BasePart") and not o.Anchored and (o.AssemblyRootPart == o) and not (lp.Character and o:IsDescendantOf(lp.Character))) then
+				o.Anchored = true;
+				undo[#undo + 1] = function()
+					o.Anchored = false;
+				end;
+			end
+		end);
+	end
+	local cache, cacheConns = nil, {};
+	local KINDS = {"ParticleEmitter","Fire","Smoke","Beam","Trail","Sound","Animator"};
+	local function wanted(o)
+		if o:IsA("BasePart") then
+			return not o.Anchored;
+		end
+		for _, k in ipairs(KINDS) do
+			if o:IsA(k) then
+				return true;
+			end
+		end
+		return false;
+	end
+	local function stopCache()
+		for _, c in ipairs(cacheConns) do
+			c:Disconnect();
+		end
+		cacheConns, cache = {}, nil;
+	end
+	local function startCache()
+		if cache then
+			return;
+		end
+		local mine = {};
+		cache = mine;
+		local function add(o)
+			if ((cache ~= mine) or not o:IsDescendantOf(workspace) or not wanted(o)) then
+				return;
+			end
+			mine[o] = true;
+			if frozen then
+				frozen.onAdd(o);
+			end
+		end
+		cacheConns[1] = workspace.DescendantAdded:Connect(function(o)
+			task.defer(add, o);
+		end);
+		cacheConns[2] = workspace.DescendantRemoving:Connect(function(o)
+			mine[o] = nil;
+		end);
+		task.spawn(function()
+			for i, o in ipairs(workspace:GetDescendants()) do
+				if (cache ~= mine) then
+					return;
+				end
+				add(o);
+				if ((i % 1500) == 0) then
+					task.wait();
+				end
+			end
+		end);
+	end
+	local function releaseSelf()
+		local f = frozen;
+		if (not f or f.free) then
+			return;
+		end
+		f.free = true;
+		for _, u in ipairs(f.mine) do
+			pcall(u);
+		end
+		for track, speed in pairs(f.tracks) do
+			pcall(function()
+				track:AdjustSpeed(speed);
+				track:Stop(0.1);
+			end);
+		end
+		if f.animate then
+			f.animate.Disabled = false;
+		end
+		if f.root.Parent then
+			f.root.Anchored = false;
+			f.root.AssemblyLinearVelocity = f.velocity;
+		end
+		CAS:UnbindAction("KabutUnfreezeMe");
+	end
+	local function thaw()
+		local f = frozen;
+		if not f then
+			return;
+		end
+		releaseSelf();
+		frozen = nil;
+		f.conn:Disconnect();
+		if f.render then
+			f.render:Disconnect();
+		end
+		for _, u in ipairs(f.undo) do
+			pcall(u);
+		end
+	end
+	local function freeze()
+		local char = lp.Character;
+		local hum = char and char:FindFirstChildOfClass("Humanoid");
+		local root = char and char:FindFirstChild("HumanoidRootPart");
+		if (not (hum and root) or (hum.Health <= 0)) then
+			return;
+		end
+		local others = _K.freezeMode == "others";
+		if (not others and (hum.SeatPart or root.Anchored)) then
+			return;
+		end
+		local pose = {};
+		for _, d in ipairs(char:GetDescendants()) do
+			if (d:IsA("Motor6D") or d:IsA("AnimationConstraint")) then
+				pose[d] = d.Transform;
+			end
+		end
+		local f = {root=root,velocity=root.AssemblyLinearVelocity};
+		f.tracks, f.animate = {}, char:FindFirstChild("Animate");
+		if others then
+			f.animate = nil;
+		end
+		if f.animate then
+			f.animate.Disabled = true;
+		end
+		local animator = hum:FindFirstChildOfClass("Animator");
+		if (animator and not others) then
+			for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+				f.tracks[track] = track.Speed;
+				track:AdjustSpeed(0);
+			end
+		end
+		local all = _K.freezeMode ~= "me";
+		f.free = others;
+		local scope = (all and workspace) or char;
+		f.undo, f.mine = {emitters={}}, {emitters={}};
+		local animators = {};
+		local function near(o)
+			local p = o.Parent;
+			local pos = p and ((p:IsA("BasePart") and p.Position) or (p:IsA("Attachment") and p.WorldPosition));
+			return pos and ((pos - root.Position).Magnitude <= 12);
+		end
+		f.onAdd = function(o)
+			local now = lp.Character;
+			if (now and (now ~= char) and o:IsDescendantOf(now)) then
+				return;
+			end
+			if o:IsDescendantOf(char) then
+				if not f.free then
+					hold(o, f.mine, all);
+				end
+			elseif all then
+				if o:IsA("Animator") then
+					local m = o:FindFirstAncestorOfClass("Model");
+					if not (m and game:GetService("Players"):GetPlayerFromCharacter(m)) then
+						animators[#animators + 1] = o;
+					end
+				else
+					hold(o, f.undo, true);
+				end
+			elseif ((o:IsA("ParticleEmitter") or o:IsA("Fire") or o:IsA("Smoke")) and near(o)) then
+				hold(o, f.mine, false);
+			end
+		end;
+		if not others then
+			for _, o in ipairs(char:GetDescendants()) do
+				hold(o, f.mine, all);
+			end
+		end
+		for o in pairs(cache or {}) do
+			if not o:IsDescendantOf(char) then
+				f.onAdd(o);
+			end
+		end
+		local function stopOthers()
+			for _, a in ipairs(animators) do
+				if a.Parent then
+					for _, track in ipairs(a:GetPlayingAnimationTracks()) do
+						if (track.Speed ~= 0) then
+							local old = track.Speed;
+							track:AdjustSpeed(0);
+							f.undo[#f.undo + 1] = function()
+								track:AdjustSpeed(old);
+							end;
+						end
+					end
+				end
+			end
+		end
+		stopOthers();
+		local held, joints = {}, {};
+		local watch, base, cursor = {}, {}, 1;
+		local Players = game:GetService("Players");
+		local function skip(o)
+			if (not o.Parent or o:IsDescendantOf(char) or o:IsDescendantOf(workspace.CurrentCamera)) then
+				return true;
+			end
+			local model = o:FindFirstAncestorOfClass("Model");
+			while model do
+				if Players:GetPlayerFromCharacter(model) then
+					return true;
+				end
+				model = model:FindFirstAncestorOfClass("Model");
+			end
+			return false;
+		end
+		if all then
+			for o in pairs(cache or {}) do
+				if (o:IsA("BasePart") and (o.AssemblyRootPart == o) and not skip(o)) then
+					watch[#watch + 1], base[o] = o, o.CFrame;
+				elseif (o:IsA("Animator") and not skip(o)) then
+					local model = o:FindFirstAncestorOfClass("Model");
+					for _, d in ipairs((model and model:GetDescendants()) or {}) do
+						if (d:IsA("Motor6D") or d:IsA("AnimationConstraint")) then
+							joints[d] = d.Transform;
+						end
+					end
+				end
+			end
+		end
+		local function check()
+			for _ = 1, math.min(#watch, 500) do
+				if (cursor > #watch) then
+					cursor = 1;
+				end
+				local o = watch[cursor];
+				cursor = cursor + 1;
+				if (o.Parent and not held[o] and (o.CFrame ~= base[o])) then
+					held[o] = base[o];
+				end
+			end
+		end
+		local ghosts, hidden = {}, {};
+		local function set(o, prop, v)
+			pcall(function()
+				local old = o[prop];
+				o[prop] = v;
+				f.undo[#f.undo + 1] = function()
+					o[prop] = old;
+				end;
+			end);
+		end
+		local function ghost(model)
+			if (ghosts[model] or not model:FindFirstChild("HumanoidRootPart")) then
+				return;
+			end
+			local arch = model.Archivable;
+			model.Archivable = true;
+			local copy = model:Clone();
+			model.Archivable = arch;
+			if not copy then
+				return;
+			end
+			ghosts[model] = copy;
+			for _, d in ipairs(copy:GetDescendants()) do
+				if d:IsA("BasePart") then
+					d.Anchored, d.CanCollide, d.CanTouch, d.CanQuery = true, false, false, false;
+				elseif (d:IsA("BaseScript") or d:IsA("Sound") or d:IsA("Animator") or d:IsA("ParticleEmitter") or d:IsA("Trail")) then
+					d:Destroy();
+				elseif d:IsA("Humanoid") then
+					d.EvaluateStateMachine = false;
+				end
+			end
+			copy.Parent = workspace.CurrentCamera;
+			f.undo[#f.undo + 1] = function()
+				copy:Destroy();
+			end;
+			for _, d in ipairs(model:GetDescendants()) do
+				if (d:IsA("BasePart") or d:IsA("Decal")) then
+					hidden[d] = true;
+					set(d, "LocalTransparencyModifier", 1);
+				elseif (d:IsA("BillboardGui") or d:IsA("Highlight") or d:IsA("Trail") or d:IsA("ParticleEmitter")) then
+					set(d, "Enabled", false);
+				elseif d:IsA("Humanoid") then
+					set(d, "DisplayDistanceType", Enum.HumanoidDisplayDistanceType.None);
+				end
+			end
+		end
+		local function ghostAll()
+			for _, plr in ipairs(game:GetService("Players"):GetPlayers()) do
+				if ((plr ~= lp) and plr.Character) then
+					ghost(plr.Character);
+				end
+			end
+		end
+		if all then
+			ghostAll();
+		end
+		local function pin()
+			check();
+			for d in pairs(hidden) do
+				d.LocalTransparencyModifier = 1;
+			end
+			for part, cf in pairs(held) do
+				if (part.Parent and (part.CFrame ~= cf)) then
+					part.CFrame = cf;
+				end
+			end
+		end
+		if all then
+			f.render = game:GetService("RunService").RenderStepped:Connect(pin);
+			local me = f;
+			task.spawn(function()
+				task.wait();
+				for i, o in ipairs(workspace:GetDescendants()) do
+					if (frozen ~= me) then
+						return;
+					end
+					if (o:IsA("BasePart") and o.Anchored and not o:IsA("Terrain") and not base[o] and not skip(o)) then
+						watch[#watch + 1], base[o] = o, o.CFrame;
+					end
+					if ((i % 500) == 0) then
+						task.wait();
+					end
+				end
+			end);
+		end
+		if not others then
+			root.Anchored = true;
+		end
+		local nextSlow = 0;
+		f.conn = game:GetService("RunService").Stepped:Connect(function()
+			if ((hum.Health <= 0) or (lp.Character ~= char)) then
+				if all then
+					releaseSelf();
+				else
+					thaw();
+					return;
+				end
+			end
+			if not f.free then
+				for joint, transform in pairs(pose) do
+					if joint.Parent then
+						joint.Transform = transform;
+					end
+				end
+				for e in pairs(f.mine.emitters) do
+					e.TimeScale = 0;
+				end
+			end
+			if (os.clock() >= nextSlow) then
+				nextSlow = os.clock() + 0.25;
+				for e in pairs(f.undo.emitters) do
+					e.TimeScale = 0;
+				end
+				stopOthers();
+				if all then
+					ghostAll();
+				end
+			end
+			for joint, t in pairs(joints) do
+				if joint.Parent then
+					joint.Transform = t;
+				end
+			end
+		end);
+		frozen = f;
+		if (all and not others) then
+			local key = ((_K.freezeKey == Enum.KeyCode.G) and Enum.KeyCode.H) or Enum.KeyCode.G;
+			CAS:BindAction("KabutUnfreezeMe", function(_, state)
+				if (state == Enum.UserInputState.Begin) then
+					releaseSelf();
+				end
+				return Enum.ContextActionResult.Pass;
+			end, true, key);
+			CAS:SetTitle("KabutUnfreezeMe", "Gerak");
+		end
+	end
+	_K.freezeSet = function(on)
+		_K.freezeOn = on;
+		thaw();
+		CAS:UnbindAction("KabutFreeze");
+		if not on then
+			stopCache();
+			return;
+		end
+		startCache();
+		CAS:BindAction("KabutFreeze", function(_, state)
+			if (state == Enum.UserInputState.Begin) then
+				if frozen then
+					thaw();
+				else
+					freeze();
+				end
+			end
+			return Enum.ContextActionResult.Pass;
+		end, true, _K.freezeKey);
+		CAS:SetTitle("KabutFreeze", "Freeze");
+	end;
+	task.spawn(function()
+		while gui.Parent do
+			task.wait(1);
+		end
+		_K.freezeSet(false);
+	end);
+end
+do
+	local CAS = game:GetService("ContextActionService");
+	local Players = game:GetService("Players");
+	_K.syncOn, _K.syncKey, _K.syncName = false, Enum.KeyCode.V, "";
+	local conn, copies, owner = nil, {}, nil;
+	local MOVES = {idle=true,walk=true,run=true,jump=true,fall=true,climb=true,sit=true,swim=true,swimidle=true};
+	local function find()
+		local q = string.lower(_K.syncName);
+		if (q == "") then
+			return nil;
+		end
+		local partial;
+		for _, pl in ipairs(Players:GetPlayers()) do
+			if (pl ~= lp) then
+				local n, d = string.lower(pl.Name), string.lower(pl.DisplayName);
+				if ((n == q) or (d == q)) then
+					return pl;
+				end
+				if (not partial and ((n:sub(1, #q) == q) or (d:sub(1, #q) == q))) then
+					partial = pl;
+				end
+			end
+		end
+		return partial;
+	end
+	local function clear()
+		for _, c in pairs(copies) do
+			pcall(function()
+				c:Stop(0.15);
+				c:Destroy();
+			end);
+		end
+		copies, owner = {}, nil;
+	end
+	local function stop()
+		if conn then
+			conn:Disconnect();
+			conn = nil;
+		end
+		clear();
+	end
+	local function step()
+		local target = find();
+		local tc = target and target.Character;
+		local thum = tc and tc:FindFirstChildOfClass("Humanoid");
+		local hum = lp.Character and lp.Character:FindFirstChildOfClass("Humanoid");
+		local src = thum and thum:FindFirstChildOfClass("Animator");
+		local own = hum and hum:FindFirstChildOfClass("Animator");
+		if (not (src and own) or (hum.MoveDirection.Magnitude > 0.1) or (hum.FloorMaterial == Enum.Material.Air)) then
+			clear();
+			return;
+		end
+		if (owner ~= own) then
+			clear();
+			owner = own;
+		end
+		local basic, anim = {}, tc:FindFirstChild("Animate");
+		for _, folder in ipairs((anim and anim:GetChildren()) or {}) do
+			if MOVES[folder.Name] then
+				for _, a in ipairs(folder:GetChildren()) do
+					if a:IsA("Animation") then
+						basic[a.AnimationId] = true;
+					end
+				end
+			end
+		end
+		local playing = {};
+		local lead = math.clamp(lp:GetNetworkPing() * 2, 0, 0.4);
+		for _, t in ipairs(src:GetPlayingAnimationTracks()) do
+			local id = t.Animation and t.Animation.AnimationId;
+			if (id and (id ~= "") and not basic[id]) then
+				playing[id] = true;
+				pcall(function()
+					local c = copies[id];
+					if not c then
+						c = own:LoadAnimation(t.Animation);
+						c.Priority = Enum.AnimationPriority.Action4;
+						copies[id] = c;
+						c.Looped = t.Looped;
+						c:Play(0.1, 1, t.Speed);
+						c.TimePosition = t.TimePosition + (lead * t.Speed);
+						return;
+					end
+					if (not c.IsPlaying or (c.Length <= 0)) then
+						return;
+					end
+					local diff = (t.TimePosition + (lead * t.Speed)) - c.TimePosition;
+					if t.Looped then
+						diff = ((diff + (c.Length / 2)) % c.Length) - (c.Length / 2);
+					end
+					c:AdjustSpeed(t.Speed * (1 + math.clamp(diff, -0.3, 0.3)));
+				end);
+			end
+		end
+		for id, c in pairs(copies) do
+			if not playing[id] then
+				c:Stop(0.15);
+				c:Destroy();
+				copies[id] = nil;
+			end
+		end
+	end
+	local function start()
+		stop();
+		conn = game:GetService("RunService").Heartbeat:Connect(step);
+	end
+	_K.followSet = function(on)
+		stop();
+		CAS:UnbindAction("KabutSync");
+		if not on then
+			return;
+		end
+		CAS:BindAction("KabutSync", function(_, state)
+			if (state == Enum.UserInputState.Begin) then
+				if conn then
+					stop();
+				else
+					start();
+				end
+			end
+			return Enum.ContextActionResult.Pass;
+		end, true, _K.syncKey);
+		CAS:SetTitle("KabutSync", "Sync");
+		start();
+	end;
+	task.spawn(function()
+		while gui.Parent do
+			task.wait(1);
+		end
+		_K.followSet(false);
+	end);
+end
+do
+	local CAS = game:GetService("ContextActionService");
+	local Players = game:GetService("Players");
+	_K.syncmeOn, _K.syncmeTime = false, 30;
+	local conn, followers = nil, {};
+	local MOVES = {idle=true,walk=true,run=true,jump=true,fall=true,climb=true,sit=true,swim=true,swimidle=true};
+	local function drop(animator)
+		for _, c in pairs(followers[animator] or {}) do
+			pcall(function()
+				c:Stop(0.15);
+				c:Destroy();
+			end);
+		end
+		followers[animator] = nil;
+	end
+	local function stop()
+		if conn then
+			conn:Disconnect();
+			conn = nil;
+		end
+		for animator in pairs(followers) do
+			drop(animator);
+		end
+	end
+	local function step()
+		local char = lp.Character;
+		local root = char and char:FindFirstChild("HumanoidRootPart");
+		local hum = char and char:FindFirstChildOfClass("Humanoid");
+		local own = hum and hum:FindFirstChildOfClass("Animator");
+		if not (root and own) then
+			return;
+		end
+		local basic, anim = {}, char:FindFirstChild("Animate");
+		for _, folder in ipairs((anim and anim:GetChildren()) or {}) do
+			if MOVES[folder.Name] then
+				for _, a in ipairs(folder:GetChildren()) do
+					if a:IsA("Animation") then
+						basic[a.AnimationId] = true;
+					end
+				end
+			end
+		end
+		local emotes = {};
+		for _, t in ipairs(own:GetPlayingAnimationTracks()) do
+			local id = t.Animation and t.Animation.AnimationId;
+			if (id and (id ~= "") and not basic[id]) then
+				emotes[id] = t;
+			end
+		end
+		local near = {};
+		for _, pl in ipairs(Players:GetPlayers()) do
+			local c = (pl ~= lp) and pl.Character;
+			local r = c and c:FindFirstChild("HumanoidRootPart");
+			local h = c and c:FindFirstChildOfClass("Humanoid");
+			local a = h and h:FindFirstChildOfClass("Animator");
+			if (r and a and ((r.Position - root.Position).Magnitude <= _K.syncmeTime)) then
+				near[a] = true;
+				local mine = followers[a] or {};
+				followers[a] = mine;
+				for id, t in pairs(emotes) do
+					pcall(function()
+						local copy = mine[id];
+						if not copy then
+							copy = a:LoadAnimation(t.Animation);
+							copy.Priority = Enum.AnimationPriority.Action4;
+							copy.Looped = t.Looped;
+							mine[id] = copy;
+							copy:Play(0.15, 1, t.Speed);
+							copy.TimePosition = t.TimePosition;
+						elseif copy.IsPlaying then
+							copy:AdjustSpeed(t.Speed);
+							if (math.abs(copy.TimePosition - t.TimePosition) > 0.1) then
+								copy.TimePosition = t.TimePosition;
+							end
+						end
+					end);
+				end
+				for id, copy in pairs(mine) do
+					if not emotes[id] then
+						copy:Stop(0.15);
+						copy:Destroy();
+						mine[id] = nil;
+					end
+				end
+			end
+		end
+		for a in pairs(followers) do
+			if not near[a] then
+				drop(a);
+			end
+		end
+	end
+	local function start()
+		stop();
+		conn = game:GetService("RunService").Heartbeat:Connect(step);
+	end
+	_K.syncmeSet = function(on)
+		_K.syncmeOn = on;
+		stop();
+		CAS:UnbindAction("KabutSyncMe");
+		if not on then
+			return;
+		end
+		CAS:BindAction("KabutSyncMe", function(_, state)
+			if (state == Enum.UserInputState.Begin) then
+				if conn then
+					stop();
+				else
+					start();
+				end
+			end
+			return Enum.ContextActionResult.Pass;
+		end, true, _K.syncKey);
+		CAS:SetTitle("KabutSyncMe", "Sync Me");
+		start();
+	end;
+	task.spawn(function()
+		while gui.Parent do
+			task.wait(1);
+		end
+		_K.syncmeSet(false);
+	end);
+end
+_K.emoteMode = "follow";
+_K.syncSet = function(on)
+	_K.syncOn = on;
+	_K.followSet(on and (_K.emoteMode == "follow"));
+	_K.syncmeSet(on and (_K.emoteMode == "me"));
+end;
 xpcall(function()
 	local p = pages.Players;
 	local TextService = game:GetService("TextService");
@@ -8080,21 +8766,40 @@ xpcall(function()
 			cd.s.TextXAlignment = Enum.TextXAlignment.Center;
 		elseif def.toggle then
 			cd.b = btn(body, "OFF", 0, 0, 10, 10, {size=11,bg=COL.ACCENT,trans=0.78,color=COL.ACCENT});
-			cd.box = _K.mkInput(body, "sec", 0, 0, 10, 10);
 			cd.b.ZIndex = 5;
-			cd.box.ZIndex = 5;
 			local pre = def.toggle;
-			cd.box.Text = tostring(_K[pre .. "Time"]);
 			cd.b.Activated:Connect(function()
 				_K[pre .. "Set"](not _K[pre .. "On"]);
 				cd.b.Text = (_K[pre .. "On"] and "ON") or "OFF";
 			end);
-			cd.box.FocusLost:Connect(function()
-				_K[pre .. "Time"] = math.clamp(tonumber(cd.box.Text) or _K[pre .. "Time"], def.min, def.max);
+			if def.nameInput then
+				cd.box = _K.mkInput(body, "nama player", 0, 0, 10, 10);
+				cd.box.ZIndex = 5;
+				cd.fill = function()
+					local me = _K.emoteMode == "me";
+					cd.box.PlaceholderText = (me and "radius (stud)") or "nama player";
+					cd.box.Text = (me and tostring(_K.syncmeTime)) or _K.syncName;
+				end;
+				cd.fill();
+				cd.box.FocusLost:Connect(function()
+					if (_K.emoteMode == "me") then
+						_K.syncmeTime = math.clamp(tonumber(cd.box.Text) or _K.syncmeTime, 5, 200);
+						cd.fill();
+					else
+						_K.syncName = (cd.box.Text:gsub("^[%s@]+", ""):gsub("%s+$", ""));
+					end
+				end);
+			elseif not def.noTime then
+				cd.box = _K.mkInput(body, "sec", 0, 0, 10, 10);
+				cd.box.ZIndex = 5;
 				cd.box.Text = tostring(_K[pre .. "Time"]);
-			end);
-			cd.s = mkL(body, def.sub, COL.MUTED, FONT);
-			cd.s.TextXAlignment = Enum.TextXAlignment.Center;
+				cd.box.FocusLost:Connect(function()
+					_K[pre .. "Time"] = math.clamp(tonumber(cd.box.Text) or _K[pre .. "Time"], def.min, def.max);
+					cd.box.Text = tostring(_K[pre .. "Time"]);
+				end);
+				cd.s = mkL(body, def.sub, COL.MUTED, FONT);
+				cd.s.TextXAlignment = Enum.TextXAlignment.Center;
+			end
 			cd.key = btn(body, "KEY: " .. _K[pre .. "Key"].Name, 0, 0, 10, 10, {size=11,bg=COL.ACCENT,trans=0.78,color=COL.ACCENT});
 			cd.key.ZIndex = 5;
 			local waiting = false;
@@ -8115,6 +8820,37 @@ xpcall(function()
 				end
 				cd.key.Text = "KEY: " .. _K[pre .. "Key"].Name;
 			end));
+			if def.emote then
+				local function label()
+					return ((_K.emoteMode == "me") and "SYNC ME") or "IKUT DIA";
+				end
+				cd.mode = btn(body, label(), 0, 0, 10, 10, {size=11,bg=COL.ACCENT,trans=0.78,color=COL.ACCENT});
+				cd.mode.ZIndex = 5;
+				cd.mode.Activated:Connect(function()
+					_K.emoteMode = ((_K.emoteMode == "me") and "follow") or "me";
+					cd.mode.Text = label();
+					cd.fill();
+					if _K.syncOn then
+						_K.syncSet(true);
+					end
+				end);
+			end
+			if def.mode then
+				local NAMES = {me="ONLY ME",all="ALL",others="ONLY ALL"};
+				local NEXT = {me="all",all="others",others="me"};
+				local function label()
+					return NAMES[_K.freezeMode];
+				end
+				cd.mode = btn(body, label(), 0, 0, 10, 10, {size=11,bg=COL.ACCENT,trans=0.78,color=COL.ACCENT});
+				cd.mode.ZIndex = 5;
+				cd.mode.Activated:Connect(function()
+					_K.freezeMode = NEXT[_K.freezeMode];
+					cd.mode.Text = label();
+					if _K.freezeOn then
+						_K.freezeSet(true);
+					end
+				end);
+			end
 		else
 			cd.act = btn(body, def.action, 0, 0, 10, 10, {size=11,bg=COL.ACCENT,trans=0.78,color=COL.ACCENT});
 			cd.act.ZIndex = 5;
@@ -8138,6 +8874,8 @@ xpcall(function()
 	local afkCard = newCard({suit="♥",markColor=Color3.new(1, 1, 1),title="AFK CINEMATIC",desc="Starts a cinematic camera when you stay idle. Turn it on and set the idle time below.",sub="seconds without moving",ctrl=true});
 	newCard({suit="♦",markColor=Color3.fromRGB(255, 95, 95),title="SLIP & FALL",desc="Turn it on, then press Slip or your key to fall.",sub="seconds on the floor",toggle="slip",min=0.5,max=10});
 	newCard({suit="♣",markColor=COL.TEXT,title="TIME REVERSE",desc="Turn it on, then hold Rewind or your key to go back.",sub="seconds recorded",toggle="rewind",min=1,max=15});
+	newCard({suit="♠",markColor=COL.ACCENT,title="TIME FREEZE",desc="Turn it on, then press Freeze or your key. Press again to resume.",toggle="freeze",noTime=true,mode=true});
+	newCard({suit="♥",markColor=Color3.new(1, 1, 1),title="SYNC EMOTE",desc="IKUT DIA: you copy that player. SYNC ME: players in the radius copy you, on your screen only.",toggle="sync",noTime=true,nameInput=true,emote=true});
 	local function refresh()
 	end
 	local function layoutCard(cd, u, ts, cw, H)
@@ -8174,22 +8912,36 @@ xpcall(function()
 		y = y + dh + R(10 * u);
 		local ah = R(28 * u);
 		if cd.b then
-			local bwid = R(inner * 0.56);
+			local bwid = (cd.box and R(inner * 0.56)) or inner;
 			cd.b.Position = UDim2.fromOffset(P, y);
 			cd.b.Size = UDim2.fromOffset(bwid, ah);
 			cd.b.TextSize = ts - 1;
-			cd.box.Position = UDim2.fromOffset(P + bwid + R(6 * u), y);
-			cd.box.Size = UDim2.fromOffset((inner - bwid) - R(6 * u), ah);
-			cd.box.TextSize = ts;
+			if cd.box then
+				cd.box.Position = UDim2.fromOffset(P + bwid + R(6 * u), y);
+				cd.box.Size = UDim2.fromOffset((inner - bwid) - R(6 * u), ah);
+				cd.box.TextSize = ts;
+			end
 			y = y + ah + R(4 * u);
-			cd.s.Position = UDim2.fromOffset(P, y);
-			cd.s.Size = UDim2.fromOffset(inner, ts + 4);
-			cd.s.TextSize = ts - 2;
+			if cd.s then
+				cd.s.Position = UDim2.fromOffset(P, y);
+				cd.s.Size = UDim2.fromOffset(inner, ts + 4);
+				cd.s.TextSize = ts - 2;
+			end
 			if cd.key then
-				y = y + ts + R(7 * u);
+				if cd.s then
+					y = y + ts + R(7 * u);
+				end
 				cd.key.Position = UDim2.fromOffset(P, y);
 				cd.key.Size = UDim2.fromOffset(inner, ah);
 				cd.key.TextSize = ts - 1;
+				if cd.mode then
+					local half = R((inner - (6 * u)) / 2);
+					cd.key.Size = UDim2.fromOffset(half, ah);
+					cd.key.TextSize = ts - 3;
+					cd.mode.Position = UDim2.fromOffset((P + inner) - half, y);
+					cd.mode.Size = UDim2.fromOffset(half, ah);
+					cd.mode.TextSize = ts - 3;
+				end
 			end
 		else
 			cd.act.Position = UDim2.fromOffset(P, y);
@@ -8209,7 +8961,7 @@ xpcall(function()
 			return;
 		end
 		sig = key;
-		local cwpx = math.clamp(math.min(sw * 0.15, ((sw * 0.9) / math.max(#cards, 1)) - 8, (sh - 218) / 1.4), math.min(140, sw * 0.21), 210);
+		local cwpx = math.clamp(math.min(sw * 0.15, ((sw * 0.9) / math.max(#cards, 1)) - 8, (sh - 218) / 1.4), math.min(140, sw * 0.16), 210);
 		local pxTs = math.clamp(sh * 0.0155, 11, 14);
 		local ts = math.max(R(pxTs / k), 7);
 		local u = ts / 13;
